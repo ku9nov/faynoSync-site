@@ -7,7 +7,7 @@ description: Record client update telemetry without calling checkVersion, optimi
 
 Records client update telemetry for statistics collection.
 
-This endpoint stores telemetry in the same way as `/checkVersion`, but it is optimized for speed by keeping a snapshot of parameters in RAM.
+This endpoint stores [telemetry](../../telemetry) in the same way as `/checkVersion`, but it is optimized for speed by keeping a snapshot of parameters in RAM.
 
 On metadata changes, the API rebuilds a compact allow-list index (owner, app, channel, platform, architecture names) and serves beacon validation from that in-memory snapshot instead of reading full `apps_meta` documents per request.
 
@@ -75,4 +75,6 @@ This endpoint always returns `204 No Content` on success and does not include a 
 
 ## Related reading
 
+- [Telemetry System](../../telemetry) — dashboard metrics, retention and `ENABLE_TELEMETRY`.
+- [Edge and S3 Response Cache](../../edge) — why edge hits report through this endpoint.
 - [Telemetry Insights — Understand Your Users Better](https://faynosync.com/blog/telemetry-insights)

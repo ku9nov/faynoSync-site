@@ -424,7 +424,7 @@ For any internet-facing instance, serve steady-state update checks from object s
 2. **CDN (optional).** Put a CDN in front of that bucket. Manifests carry `Cache-Control: public, max-age=60, must-revalidate`, so clients see a publish within about a minute.
 3. **Apps.** Enable `cdn` on each public app with [Create Application](/docs/api/apps/create) or [Update application](/docs/api/apps/update-app). Private apps cannot use it; the API rejects the combination with `400`.
 4. **Clients.** Use an official SDK with the edge URL set to the bucket or the CDN in front of it: `EdgeURL` in the [Go SDK](/docs/sdk/go/sdk), `edgeURL` in the [JavaScript SDK](/docs/sdk/js/sdk). The SDK reads the manifest first and falls back to `/checkVersion` on a miss.
-5. **Telemetry.** With `ENABLE_TELEMETRY=true`, pass a device ID to the SDK. Edge hits never reach `/checkVersion`, so the SDK reports them through [`/telemetry/beacon`](/docs/api/info/telemetry_beacon) instead.
+5. **[Telemetry](/docs/telemetry).** With `ENABLE_TELEMETRY=true`, pass a device ID to the SDK. Edge hits never reach `/checkVersion`, so the SDK reports them through [`/telemetry/beacon`](/docs/api/info/telemetry_beacon) instead.
 
 Clients that call `/checkVersion` directly keep working unchanged; they just don't benefit from the edge. For the design, cache keys and invalidation rules, see [Edge and S3 Response Cache](/docs/edge).
 

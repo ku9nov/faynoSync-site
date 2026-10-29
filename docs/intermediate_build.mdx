@@ -1,27 +1,97 @@
 ---
 sidebar_position: 8
 title: Required Intermediate Build
-description: Learn how to enforce specific update paths in FaynoSync for breaking changes and migrations
+description: Force clients to update through a specific version before the latest one. Mark a release as a required intermediate build in faynoSync for breaking changes, data migrations and staged upgrade paths.
 ---
-# Required Intermediate Build Feature
+# Required Intermediate Build
 
 ## Overview
-The Required Intermediate Build feature is designed to enforce a specific update path for applications, ensuring that users update through intermediate versions when necessary. This is particularly useful when there are breaking changes or critical updates that require users to go through specific versions before reaching the latest version.
 
-## How It Works
+A required intermediate build is a version that every client must install before it is allowed to jump past it. When an install on an old version checks for updates, faynoSync offers the intermediate instead of the latest release. Once the client is on the intermediate, the next check offers the latest one.
 
-### 1. Setting Required Intermediate Build
-When uploading or updating an app version, you can mark it as a required intermediate step by setting the `intermediate` parameter to `true`. This version will then be required for users who are updating from an older version to a newer version.
+You need this when a release cannot be skipped:
 
-### 2. Update Flow
-When a user checks for updates:
-1. The system checks if there are any required intermediate versions between the user's current version and the latest version
-2. If required intermediate versions exist, the system returns the first required version instead of the latest version
-3. Users must update through these required versions in sequence
+- the intermediate version migrates a local database, config file or cache format that later versions no longer know how to read;
+- it rotates keys, certificates or an update feed URL that newer versions depend on;
+- it ships a fix that has to run before a newer installer can work at all.
 
-## Response Examples
+Without an enforced path, a user who has been offline for months jumps straight from `1.0.0` to `3.0.0` and skips the migration in `2.0.0`. A required intermediate build makes that impossible: the decision happens on the server, so the client needs no special logic.
 
-### When Required Migration Step Exists
+## How the server picks the version
+
+On every update check (`/checkVersion`, the SDKs, and the [dynamic Velopack feed](./api/info/velopack-feed)), faynoSync looks for versions of the same app that are:
+
+1. marked as intermediate (`intermediate: true`);
+2. **published**;
+3. in the same **channel** the client asked for;
+4. carrying an artifact for the client's **platform and arch**;
+5. **newer than the client's version** and **not newer than the latest version**.
+
+If several versions match, the **lowest** one is offered. The response then describes that version entirely: its artifacts, its changelog, its `critical` flag and its [rollout](./rollout) percentage, plus `is_intermediate_required: true`.
+
+If nothing matches, the client gets the latest version as usual and `is_intermediate_required` is left out of the response.
+
+Example: versions `1.0.0`, `1.0.1` (intermediate), `1.0.2` and `1.0.3` (intermediate), `1.0.4` are published on `stable`.
+
+| Client version | Offered version | `is_intermediate_required` |
+|---|---|---|
+| `1.0.0` | `1.0.1` | `true` |
+| `1.0.1` | `1.0.3` | `true` |
+| `1.0.2` | `1.0.3` | `true` |
+| `1.0.3` | `1.0.4` | absent |
+| `1.0.4` | no update | absent |
+
+Each install moves one step per update, so a client that is several intermediates behind walks the chain in order.
+
+## Marking a version as intermediate
+
+### On upload
+
+Add `"intermediate": true` to the `data` JSON of [`/upload`](./api/apps/upload):
+
+```bash
+curl -X POST --location 'http://localhost:9000/upload' \
+--header 'Authorization: Bearer <jwt_token>' \
+--form 'file=@"/path_to_file/myapp-1.0.1.deb"' \
+--form 'data="{\"app_name\":\"myapp\",\"version\":\"1.0.1\",\"channel\":\"stable\",\"publish\":true,\"intermediate\":true,\"platform\":\"linux\",\"arch\":\"amd64\",\"changelog\":\"Migrates the local database to the v2 schema\"}"'
+```
+
+With the [faynoSync CLI](./cli), pass `--intermediate`:
+
+```bash
+faynosync upload \
+  --app myapp \
+  --file ./myapp-1.0.1.deb \
+  --version 1.0.1 \
+  --channel stable \
+  --platform linux \
+  --arch amd64 \
+  --publish \
+  --intermediate \
+  --changelog "Migrates the local database to the v2 schema"
+```
+
+For [presigned uploads](./presigned-uploads), `intermediate` is taken from the upload that creates the version, like `publish`, `critical` and `rollout`.
+
+### On an existing version
+
+Set the flag later with [`/apps/update`](./api/apps/update-specific-version-app):
+
+```bash
+curl --location 'http://localhost:9000/apps/update' \
+--header 'Authorization: Bearer <jwt_token>' \
+--form 'data="{\"id\": \"653a6268f51dee6a99a3d88c\", \"app_name\": \"myapp\", \"version\": \"1.0.1\", \"channel\": \"stable\", \"publish\": true, \"intermediate\": true, \"platform\": \"linux\", \"arch\": \"amd64\", \"changelog\": \"\"}"'
+```
+
+:::note Calling `/apps/update` directly
+The dashboard always sends the current `intermediate` value, so editing a version there keeps the flag. When you call `/apps/update` yourself, include `intermediate` in `data`: a missing field is treated as `false`.
+:::
+
+## Response examples
+
+### Intermediate step required
+
+A client on `0.0.1` checking for updates, while `0.0.5` is a required intermediate and `0.0.8` is the latest:
 
 ```json
 {
@@ -34,7 +104,9 @@ When a user checks for updates:
 }
 ```
 
-### When No Required Migration Step Exists
+### No intermediate step
+
+The same client after it has installed `0.0.5`:
 
 ```json
 {
@@ -46,23 +118,62 @@ When a user checks for updates:
 }
 ```
 
-## Use Cases
+The [JavaScript SDK](./sdk/js/sdk) exposes the flag as `isIntermediateRequired`, the [Go SDK](./sdk/go/sdk) as `IsIntermediateRequired`. Use it in the UI, for example to explain that another update will follow right after this one.
 
-1. **Breaking Changes**: When a new version introduces breaking changes that require specific migration steps
-2. **Database Migrations**: When database schema changes require specific update paths
-3. **Security Updates**: When critical security updates need to be applied in a specific order
-4. **Feature Dependencies**: When new features depend on changes introduced in intermediate versions
+## Support by updater
 
-## Best Practices
+| Updater | Intermediate builds | Notes |
+|---|---|---|
+| [Manual](./updaters/manual) (`/checkVersion`, SDKs) | Yes | The response points at the intermediate's artifacts. |
+| [electron-builder](./updaters/electron-builder) | Yes | The `yml` package URL belongs to the intermediate's version folder, so `electron-updater` downloads that version. See the [Electron example](./examples/electron). |
+| [Squirrel macOS](./updaters/squirrel-darwin) / [Squirrel Windows](./updaters/squirrel-windows) | Yes, via `/checkVersion` | Same server decision, returned in the updater's response format. |
+| [Tauri](./updaters/tauri) | Yes, via `/checkVersion` | Same server decision. |
+| [Velopack](./updaters/velopack) | Dynamic feed only | Pass `localVersion` to the [dynamic feed](./api/info/velopack-feed); faynoSync caps the feed at the intermediate. The static CDN feed cannot make per-client decisions. |
+| [Sparkle](./updaters/sparkle) | Not yet | Needs a dynamic appcast route; the static appcast is the same for every client. |
 
-1. Always document why a version is marked as a required intermediate step
-2. Keep the number of required intermediate steps to a minimum
-3. Ensure that required intermediate versions are stable and well-tested
-4. Include clear changelog entries explaining the migration requirements
-5. Consider the impact on users when planning Required Intermediate Build
+### Edge cache
+
+With the [edge and S3 response cache](./edge), manifests are stored per client version (`.../{client_version}.json`), so a client on `1.0.0` and a client on `1.0.2` read different cached answers and the intermediate decision stays correct. An upload or an `/apps/update` call clears the app's manifests for that channel, so a newly marked intermediate takes effect on the next miss (allow up to a minute for a CDN in front of the bucket).
+
+### Staged rollouts
+
+An intermediate carries its own rollout percentage. The rollout of the final version only applies once the install is already on the intermediate, and chained rollouts multiply. See [Interaction with required intermediate versions](./rollout#interaction-with-required-intermediate-versions).
+
+## Use cases
+
+1. **Breaking changes**: a new version changes a file format or protocol, and only the intermediate knows how to convert the old one.
+2. **Database migrations**: local schema changes have to run in order.
+3. **Security updates**: a key rotation or a new trust anchor has to be installed before later releases are accepted.
+4. **Feature dependencies**: new features rely on data or settings created by the intermediate.
+
+## Best practices
+
+1. Record in the changelog why a version is a required step. The client shows the intermediate's changelog, not the latest one.
+2. Keep the chain short. Every intermediate is one more download and restart for users who are far behind.
+3. Make the intermediate stable and well tested. Users cannot skip it, so a broken intermediate blocks everyone behind it.
+4. Upload the intermediate for **every** platform and arch you ship. A client whose platform/arch has no artifact on the intermediate is not stepped through it and gets the latest version directly.
+5. Do not unpublish an intermediate while installs older than it still exist. An unpublished version is ignored, so those installs skip straight to the latest.
+6. Mark the version critical as well if it must be installed promptly; `intermediate` controls the order, not the urgency.
+
+## Troubleshooting
+
+**The latest version is offered instead of the intermediate.** Check that the intermediate is published, is in the same channel the client sends, has an artifact for the client's platform and arch, and is newer than the client's version. If you edit versions through the API, also check that the flag is still set: an `/apps/update` call without `intermediate` resets it to `false`.
+
+**Clients on the intermediate are not moving on.** That is the expected behavior while the next version is under a staged rollout and the device's bucket is outside it. See [Staged rollouts](./rollout).
+
+**A Velopack client skips the intermediate.** The client is reading the static CDN feed. Point it at the [dynamic feed](./api/info/velopack-feed) and send `localVersion`.
 
 ## Limitations
 
-1. The system only enforces the first required intermediate version in the update path
-2. Users must update through required versions sequentially
-3. The feature requires proper versioning following semantic versioning principles 
+1. One step per check: only the lowest matching intermediate is offered; the client reaches the next one on its following update.
+2. Versions are compared numerically (`1.0.10` is newer than `1.0.9`), so they have to be valid version strings.
+3. Sparkle and the static Velopack feed do not support intermediate builds yet.
+
+## Related reading
+
+- [Staged Rollouts](./rollout) — how rollout percentages combine with intermediate steps.
+- [Velopack updater](./updaters/velopack) — intermediate stepping through the dynamic feed.
+- [Check Latest Version API](./api/info/latest) — the `is_intermediate_required` response field.
+- [faynoSync CLI](./cli) — the `--intermediate` upload flag.
+- [Rollout Health Reports — Catch Failed Updates Before They Spread](https://faynosync.com/blog/rollout-health-reports) — watch the intermediate's adoption before pushing the next step.
+- [How to Setup Auto Update for Electron App](https://faynosync.com/blog/electron-auto-update) — the client side of the flow.

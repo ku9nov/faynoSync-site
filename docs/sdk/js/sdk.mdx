@@ -252,7 +252,7 @@ If the request was aborted, the SDK does not fall back. If both edge and API fai
 
 ### Edge Telemetry
 
-When `deviceId` is set and an edge response succeeds, the SDK sends a telemetry beacon to `GET /telemetry/beacon` (with `is_latest` derived from `updateAvailable`). Telemetry failures are swallowed and never affect the update-check result.
+When `deviceId` is set and an edge response succeeds, the SDK sends a [telemetry](../../telemetry) beacon to [`GET /telemetry/beacon`](../../api/info/telemetry_beacon) (with `is_latest` derived from `updateAvailable`). Telemetry failures are swallowed and never affect the update-check result.
 
 ## Native Updater Feeds
 

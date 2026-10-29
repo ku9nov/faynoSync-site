@@ -1,7 +1,7 @@
 ---
 title: Electron Auto-Update Example
 sidebar_label: Electron
-description: Electron auto-update example with faynoSync and electron-updater (generic provider), using the JavaScript SDK for an edge-first update check.
+description: Working Electron auto-update example with faynoSync and electron-updater (generic provider). Self-hosted update server, edge-first update check with the JavaScript SDK, background download, changelog and critical updates.
 sidebar_position: 2
 ---
 
@@ -10,6 +10,61 @@ sidebar_position: 2
 An Electron desktop app that checks for updates with the faynoSync [JavaScript SDK](../sdk/js/sdk) and downloads/installs them through [`electron-updater`](https://www.electron.build/auto-update) using its **generic provider**. This maps to the [`electron-builder`](../updaters) updater type, which produces `*.yml` feed metadata.
 
 **Repository:** [github.com/ku9nov/faynoSync-electron-example](https://github.com/ku9nov/faynoSync-electron-example)
+
+Use it as a reference for adding auto updates to an Electron app with a self-hosted update server: the update check, the native download and install, and the parts `electron-updater` does not cover on its own (changelogs, critical updates, required intermediate versions, telemetry).
+
+## Why the SDK runs before electron-updater
+
+`electron-updater` is good at downloading, verifying and installing an update, but it polls its feed on every check and only knows what the `latest*.yml` file says. faynoSync puts the [JavaScript SDK](../sdk/js/sdk) in front of it:
+
+- On the common **no-update** path the SDK answers from the [edge cache](../edge) when `edgeURL` is set, so neither the API nor `electron-updater` is involved.
+- The server decides what to offer: [staged rollouts](../rollout), [required intermediate builds](../intermediate_build) and per-channel releases are resolved before the native updater starts.
+- The SDK response carries the changelog and the `critical` flag, which the `*.yml` feed does not.
+
+See [Examples overview](./) for how this pattern applies to the Squirrel and Tauri examples too.
+
+## Running the example
+
+Requirements: Node.js 18.13 or later and a running faynoSync server (see [Local deployment](../getting-started/local-deploy)).
+
+```bash
+git clone https://github.com/ku9nov/faynoSync-electron-example.git
+cd faynoSync-electron-example
+npm install
+cp .env.example .env
+npm start
+```
+
+`.env.example` contains:
+
+```env
+APP_NAME=faynoSync-electron-example
+VERSION=0.0.1
+CHANNEL=nightly
+OWNER=admin
+BASE_URL=http://localhost:9000
+EDGE_URL=
+REPORT_KEY=
+REPORT_INTERVAL_MS=60000
+AUTO_DOWNLOAD=true
+```
+
+### Configuration
+
+`src/main/config.js` resolves each setting from the environment first, then from a `faynosync` block that the build bakes into the packaged `package.json`, then from a default:
+
+| Setting | Env var | Default |
+|---|---|---|
+| App name | `APP_NAME` | `package.json` `name` |
+| Current version | `VERSION` | `package.json` `version` |
+| Channel | `CHANNEL` | `nightly` |
+| Owner | `OWNER` | `admin` |
+| API URL | `BASE_URL` | `http://localhost:9000` |
+| Edge URL | `EDGE_URL` | empty (edge disabled) |
+| Report key | `REPORT_KEY` | empty (reports disabled) |
+| Background download | `AUTO_DOWNLOAD` | `true` |
+
+A packaged app does not ship `.env`. `electron-builder.config.js` copies these variables into `package.json` under `faynosync` via `extraMetadata` at build time, so set them in the build environment.
 
 ## Integration pattern
 
@@ -55,6 +110,8 @@ if (resp.updateAvailable) {
 
 `systemPlatform()` / `systemArch()` return the Node.js runtime values (`process.platform` / `process.arch`); pass whatever your faynoSync platform/arch config expects.
 
+The example checks once when the window has loaded and again whenever the user clicks "Check for updates".
+
 ## Deriving the electron-updater feed directory
 
 `electron-updater`'s generic provider needs the **directory** that contains the `latest*.yml` metadata, not a single file. faynoSync returns that metadata file as a `yml` entry in `packageUrls`, so the app strips the filename to get the directory:
@@ -83,6 +140,8 @@ if (feedUrl) {
 The SDK's `checkForUpdates` returns direct artifact URLs (`updateUrl`, `packageUrls`) for the *manual* flow. `electron-updater` doesn't consume those directly — it wants the folder holding `latest.yml` / `latest-mac.yml`. The `yml` package URL points at that metadata file, so its parent directory is the feed URL. This keeps a single faynoSync response usable by both a manual "pick a package" UI and the automatic `electron-updater` flow.
 :::
 
+Because electron-builder uploads are stored per version (`/updater/<app>/<channel>/<platform>/<arch>/<version>/`), the derived directory always belongs to the version faynoSync chose. If the server offers a required intermediate build instead of the latest release, `electron-updater` downloads that intermediate.
+
 :::info Keep the faynoSync display fields
 The `electron-updater` `*.yml` feed only describes the artifact — it does **not** carry faynoSync's `changelog`, `critical`, or `isIntermediateRequired` flags. That's why the app pulls only the `yml` **URL** out of `packageUrls` to locate the feed directory, but keeps reading those display fields from the SDK's `checkForUpdates` response. If you pointed `electron-updater` at the feed directly and dropped the SDK call, you'd lose the changelog, the critical-update styling, and the intermediate-update signal in the UI.
 
@@ -96,11 +155,88 @@ const meta = {
 ```
 :::
 
+## Download and install
+
+`src/main/autoUpdate.js` sets two `electron-updater` options:
+
+```js
+autoUpdater.autoDownload = autoDownload;
+autoUpdater.autoInstallOnAppQuit = true;
+```
+
+- With `AUTO_DOWNLOAD=true` the update downloads silently in the background and the window shows the changelog and progress.
+- With `AUTO_DOWNLOAD=false` the app asks "Download / Later" on `update-available` and calls `autoUpdater.downloadUpdate()` only on confirmation.
+
+The rest of the lifecycle is forwarded to the renderer over IPC:
+
+| `electron-updater` event | What the app does |
+|---|---|
+| `download-progress` | Sends percent, bytes and speed to the update modal. |
+| `update-downloaded` | Shows the restart button; clicking it calls `autoUpdater.quitAndInstall()`. |
+| `update-not-available` | Shows an error: the feed has no newer version than the running app. |
+| `error` | Shows the error and offers a manual download list built from `packageUrls`. |
+
+If the user does not restart, `autoInstallOnAppQuit` installs the downloaded update on the next quit.
+
 `electron-updater` only runs in a packaged app; in dev mode the example falls back to a manual download list built from `packageUrls`. See [`src/main/updater.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/updater.js) and [`src/main/autoUpdate.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/autoUpdate.js) for the full flow.
+
+## Publishing a release
+
+Build the app with one of the package scripts:
+
+```bash
+npm run dist:mac     # dmg + zip
+npm run dist:win     # NSIS installer + zip
+npm run dist:linux   # AppImage + deb
+```
+
+Then upload the build output together with its `*.yml` file and `--updater electron-builder`, so faynoSync stores it in the isolated per-version folder `electron-updater` reads from. For macOS on Apple Silicon with the [faynoSync CLI](../cli):
+
+```bash
+faynosync upload \
+  --app faynoSync-electron-example \
+  --version 0.0.2 \
+  --channel nightly \
+  --platform darwin \
+  --arch arm64 \
+  --updater electron-builder \
+  --file dist/latest-mac.yml \
+  --file dist/FaynoSync-0.0.2-arm64-mac.zip \
+  --file dist/FaynoSync-0.0.2-arm64-mac.zip.blockmap \
+  --file dist/FaynoSync-0.0.2-arm64.dmg \
+  --publish \
+  --changelog "Fixed the settings dialog"
+```
+
+The platform and arch names must match what the app sends: the example sends Node.js values (`darwin`, `win32`, `linux` / `x64`, `arm64`), so create those [platforms](../api/platforms/create) and [architectures](../api/archs/create) or map the values in the app. The [electron-builder updater page](../updaters/electron-builder) lists the files to upload per OS.
+
+Add `--critical` to mark the release critical, `--intermediate` to make it a [required intermediate build](../intermediate_build), or upload with a rollout percentage for a [staged rollout](../rollout).
+
+## Telemetry and reports
+
+The example creates a random device ID on first start and stores it in the app's `userData` folder, so it stays the same across restarts. It passes it as `deviceId` on every check. That ID drives:
+
+- [Telemetry](../telemetry): version, platform and active-device statistics on the dashboard. On edge hits the SDK reports through [`/telemetry/beacon`](../api/info/telemetry_beacon), since the API is never called.
+- [Staged rollouts](../rollout): the device's rollout bucket is computed from the same ID.
+
+When `REPORT_KEY` is set, the example also sends randomly generated failure reports with the SDK's `reportEvent` every `REPORT_INTERVAL_MS`, to demonstrate [rollout health reports](https://faynosync.com/blog/rollout-health-reports). In a real app, send a report only when an update or install actually fails.
+
+## Troubleshooting
+
+**"No matching update found in feed metadata."** faynoSync reported an update, but the version in `latest*.yml` is not newer than the running app. The SDK check uses `VERSION` (or the baked `faynosync.version`), while `electron-updater` compares against `app.getVersion()` from `package.json`. Keep both the same.
+
+**No background download, only the manual list.** Either the app is not packaged (dev mode), or the release has no `yml` entry in `packageUrls`. Upload the `latest*.yml` file with `--updater electron-builder`.
+
+**The update installs on Windows/Linux but not on macOS.** macOS updates are installed from the `.zip`, not the `.dmg`, and require a signed app. Check that the `.zip` was uploaded and see the code signing section of the [Electron auto update tutorial](https://faynosync.com/blog/electron-auto-update).
+
+**No update found right after publishing with `EDGE_URL` set.** A CDN in front of the edge bucket can serve the previous response for up to a minute after a publish. See [Edge and S3 Response Cache](../edge).
 
 ## Related reading
 
 - [JavaScript SDK](../sdk/js/sdk) — `checkForUpdates`, `packageUrls`, and edge fallback.
 - [Squirrel Example](./squirrel) — native Electron `autoUpdater` with `resolveNativeFeed` instead of the generic provider.
 - [Updaters Support](../updaters) — the `electron-builder` updater and its `*.yml` output.
+- [Required Intermediate Build](../intermediate_build) — forcing clients through a specific version.
+- [Telemetry System](../telemetry) — what the device ID reports and how to read it.
 - [How to Setup Auto Update for Electron App](https://faynosync.com/blog/electron-auto-update) — step-by-step tutorial for this setup.
+- [Scaling Update Checks with Edge + S3 Response Cache](https://faynosync.com/blog/edge-s3-cache) — why the SDK checks the edge first.
