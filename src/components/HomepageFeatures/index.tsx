@@ -10,6 +10,7 @@ import AnimatedBanner from '../AnimatedBanner';
 import UpdatersShowcase from '../UpdatersShowcase';
 import UseCaseCard from '../UseCaseCard';
 import KeyFeaturesBento from '../KeyFeaturesBento';
+import ReleaseOrchestration from '../ReleaseOrchestration';
 
 // Hook for scroll-triggered animations
 const useScrollAnimation = () => {
@@ -202,22 +203,10 @@ const GeometricShapes = () => {
   );
 };
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
-
-const buildSparklinePath = (values: number[], width = 220, height = 72) => {
-  if (!values.length) return ''
-
-  const max = Math.max(...values)
-  const min = Math.min(...values)
-  const range = max - min || 1
+const buildLinePath = (values: readonly number[], max: number, width = 300, height = 84) => {
   const step = width / Math.max(values.length - 1, 1)
-
   return values
-    .map((value, index) => {
-      const x = index * step
-      const y = height - ((value - min) / range) * height
-      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
-    })
+    .map((value, index) => `${index === 0 ? 'M' : 'L'} ${(index * step).toFixed(1)} ${(height - (value / max) * height).toFixed(1)}`)
     .join(' ')
 }
 
@@ -501,60 +490,94 @@ const HeroUpdateFlow = () => {
   )
 }
 
-// Dashboard mockup component
-const DashboardMockup = ({ isBooting }: { isBooting: boolean }) => {
-  const [requestsSeries, setRequestsSeries] = useState([1820, 1960, 2075, 2140, 2215, 2280, 2350, 2410])
-  const [outdatedSeries, setOutdatedSeries] = useState([102, 97, 92, 88, 84, 80, 77, 72])
-  const [versionUsage, setVersionUsage] = useState([72, 18, 10])
-  const [channelDistribution, setChannelDistribution] = useState([68, 24, 8])
-  const [outdatedClients, setOutdatedClients] = useState(72)
-  const [latestVersionUsers, setLatestVersionUsers] = useState(2837)
-  const [totalRequests, setTotalRequests] = useState(20943)
-  const [uniqueClients, setUniqueClients] = useState(1364)
+// Illustrative mock values shaped like the /telemetry response; not benchmarks.
+const telemetryMock = {
+  summary: { totalRequests: 20943, uniqueClients: 1364, latest: 560, outdated: 804 },
+  daily: {
+    days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    uniqueClients: [1012, 1064, 1098, 1121, 1150, 1176, 1203],
+    latest: [88, 162, 239, 316, 398, 471, 538],
+  },
+  versions: [
+    { version: '1.4.0', clients: 560, tone: 'latest' },
+    { version: '1.3.2', clients: 610, tone: 'neutral' },
+    { version: 'older', clients: 194, tone: 'outdated' },
+  ],
+  rollout: { version: '1.4.0', target: 50 },
+  splits: [
+    { label: 'Platform', parts: [{ name: 'darwin', clients: 612 }, { name: 'windows', clients: 498 }, { name: 'linux', clients: 254 }] },
+    { label: 'Arch', parts: [{ name: 'arm64', clients: 731 }, { name: 'amd64', clients: 633 }] },
+    { label: 'Channel', parts: [{ name: 'stable', clients: 1064 }, { name: 'beta', clients: 232 }, { name: 'nightly', clients: 68 }] },
+  ],
+} as const
+
+const useRevealProgress = (durationMs = 800) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const [progress, setProgress] = useState(0)
 
   useEffect(() => {
-    const updateInterval = window.setInterval(() => {
-      setTotalRequests((prev) => prev + 18 + Math.floor(Math.random() * 11))
-      setUniqueClients((prev) => prev + (Math.random() > 0.6 ? 1 : 0))
-      setLatestVersionUsers((prev) => prev + (Math.random() > 0.55 ? 1 : 0))
-      setOutdatedClients((prev) => clamp(prev + (Math.random() > 0.7 ? 1 : -1), 58, 86))
+    const el = ref.current
+    if (!el) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      setProgress(1)
+      return
+    }
 
-      setRequestsSeries((prev) => [...prev.slice(1), prev[prev.length - 1] + 18 + Math.floor(Math.random() * 9)])
-      setOutdatedSeries((prev) => [...prev.slice(1), clamp(prev[prev.length - 1] + (Math.random() > 0.6 ? -1 : 0), 58, 84)])
-      setVersionUsage((prev) => {
-        const next = [
-          clamp(prev[0] + (Math.random() > 0.5 ? 1 : 0), 68, 78),
-          clamp(prev[1] + (Math.random() > 0.7 ? 1 : -1), 14, 23),
-          0,
-        ]
-        next[2] = 100 - next[0] - next[1]
-        return next
-      })
-      setChannelDistribution((prev) => {
-        const stable = clamp(prev[0] + (Math.random() > 0.55 ? 1 : -1), 64, 72)
-        const beta = clamp(prev[1] + (Math.random() > 0.55 ? -1 : 1), 20, 27)
-        return [stable, beta, 100 - stable - beta]
-      })
-    }, 2600)
+    let frame = 0
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        observer.disconnect()
+        const start = performance.now()
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / durationMs)
+          setProgress(1 - Math.pow(1 - t, 3))
+          if (t < 1) frame = requestAnimationFrame(tick)
+        }
+        frame = requestAnimationFrame(tick)
+      },
+      { threshold: 0.35 }
+    )
+    observer.observe(el)
 
-    return () => window.clearInterval(updateInterval)
-  }, [])
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [durationMs])
 
-  const requestTrend = requestsSeries[requestsSeries.length - 1] - requestsSeries[0]
-  const outdatedTrend = outdatedSeries[outdatedSeries.length - 1] - outdatedSeries[0]
+  return { ref, progress }
+}
 
-  const requestsPath = buildSparklinePath(requestsSeries)
-  const outdatedPath = buildSparklinePath(outdatedSeries)
-  const channelGradient = `conic-gradient(#34D399 0 ${channelDistribution[0]}%, #60A5FA ${channelDistribution[0]}% ${channelDistribution[0] + channelDistribution[1]}%, #F59E0B ${channelDistribution[0] + channelDistribution[1]}% 100%)`
+const DashboardMockup = () => {
+  const { ref, progress } = useRevealProgress()
+  const { summary, daily, versions, rollout, splits } = telemetryMock
+  const count = (value: number) => Math.round(value * progress).toLocaleString('en-US')
+  const pct = (part: number, whole: number) => Math.round((part / whole) * 100)
+
+  const chartMax = 1300
+  const uniquePath = buildLinePath(daily.uniqueClients, chartMax)
+  const latestPath = buildLinePath(daily.latest, chartMax)
+
+  const rolloutVersion = versions[0].clients
+  const rolloutPool = versions[0].clients + versions[1].clients
+  const adoption = pct(rolloutVersion, rolloutPool)
+
+  const stats = [
+    { label: 'Total requests', value: summary.totalRequests },
+    { label: 'Unique clients', value: summary.uniqueClients },
+    { label: 'On latest version', value: summary.latest, tone: 'latest' },
+    { label: 'Outdated', value: summary.outdated, tone: 'outdated' },
+  ]
 
   return (
-    <div className={`dashboard-mockup ${isBooting ? 'booting' : ''}`}>
+    <div className="dashboard-mockup" ref={ref}>
       <div className="mockup-window">
         <div className="mockup-header">
-          <div className="mockup-dots">
-            <div className="dot red"></div>
-            <div className="dot yellow"></div>
-            <div className="dot green"></div>
+          <div className="mockup-dots" aria-hidden="true">
+            <div className="dot" />
+            <div className="dot" />
+            <div className="dot" />
           </div>
           <div className="mockup-title">FaynoSync Telemetry</div>
           <div className="mockup-live-pill">
@@ -582,97 +605,92 @@ const DashboardMockup = ({ isBooting }: { isBooting: boolean }) => {
             </div>
           </div>
           <div className="mockup-main">
-            <div className="stats-grid telemetry-grid">
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Total Requests</div>
-                <div className="stat-number animated-counter">{totalRequests.toLocaleString()}</div>
+            <div className="telemetry-grid">
+              {stats.map((stat) => (
+                <div className="stat-card" key={stat.label}>
+                  <div className="stat-label">
+                    {stat.tone && <i className={`stat-dot ${stat.tone}`} />}
+                    {stat.label}
+                  </div>
+                  <div className="stat-number">{count(stat.value)}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="chart-container">
+              <div className="chart-head">
+                <span className="chart-title">Daily clients</span>
+                <span className="chart-legend">
+                  <span className="legend-item"><i className="legend-swatch unique" />Unique</span>
+                  <span className="legend-item"><i className="legend-swatch latest" />On latest</span>
+                </span>
               </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Unique Clients</div>
-                <div className="stat-number animated-counter">{uniqueClients.toLocaleString()}</div>
-              </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Latest Version Users</div>
-                <div className="stat-number animated-counter">{latestVersionUsers.toLocaleString()}</div>
-              </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Outdated Clients</div>
-                <div className="stat-number animated-counter">{outdatedClients}</div>
+              <svg viewBox="0 0 300 84" className="trend-chart" role="img" aria-label="Daily unique clients and clients on the latest version, last 7 days">
+                <line x1="0" y1="83.5" x2="300" y2="83.5" className="trend-baseline" />
+                <path d={uniquePath} pathLength={1} className="trend-line unique" style={{ strokeDashoffset: 1 - progress }} />
+                <path d={latestPath} pathLength={1} className="trend-line latest" style={{ strokeDashoffset: 1 - progress }} />
+              </svg>
+              <div className="trend-axis" aria-hidden="true">
+                {daily.days.map((day) => <span key={day}>{day}</span>)}
               </div>
             </div>
 
             <div className="telemetry-charts-grid">
               <div className="chart-container">
-                <div className="chart-title">Total Requests Trend</div>
-                <svg viewBox="0 0 220 72" className="sparkline-chart" role="img" aria-label="Total Requests Trend">
-                  <path d={requestsPath} className="sparkline-path requests-path" />
-                </svg>
-                <div className="sparkline-footer">
-                  <span className="sparkline-value">{requestsSeries[requestsSeries.length - 1].toLocaleString()}</span>
-                  <span className={`sparkline-trend ${requestTrend >= 0 ? 'positive' : 'negative'}`}>
-                    {requestTrend >= 0 ? '+' : ''}
-                    {requestTrend}
+                <div className="chart-title">Version usage</div>
+                <div className="usage-rows">
+                  {versions.map((v) => (
+                    <div className="usage-row" key={v.version}>
+                      <span className="usage-label">{v.version}</span>
+                      <span className="usage-track">
+                        <span className={`usage-fill ${v.tone}`} style={{ transform: `scaleX(${(v.clients / summary.uniqueClients) * progress})` }} />
+                      </span>
+                      <span className="usage-value">{Math.round(pct(v.clients, summary.uniqueClients) * progress)}%</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="rollout-row">
+                  <div className="rollout-meta">
+                    <span>Rollout {rollout.version}</span>
+                    <span><strong>{Math.round(adoption * progress)}%</strong> / {rollout.target}% target</span>
+                  </div>
+                  <span className="usage-track rollout-track">
+                    <span className="usage-fill latest" style={{ transform: `scaleX(${(adoption / 100) * progress})` }} />
+                    <i className="rollout-target" style={{ left: `${rollout.target}%` }} />
                   </span>
                 </div>
               </div>
 
               <div className="chart-container">
-                <div className="chart-title">Outdated Clients Trend</div>
-                <svg viewBox="0 0 220 72" className="sparkline-chart" role="img" aria-label="Outdated Clients Trend">
-                  <path d={outdatedPath} className="sparkline-path outdated-path" />
-                </svg>
-                <div className="sparkline-footer">
-                  <span className="sparkline-value">{outdatedSeries[outdatedSeries.length - 1]} devices</span>
-                  <span className={`sparkline-trend ${outdatedTrend <= 0 ? 'positive' : 'negative'}`}>
-                    {outdatedTrend > 0 ? '+' : ''}
-                    {outdatedTrend}
-                  </span>
-                </div>
-              </div>
-
-              <div className="chart-container">
-                <div className="chart-title">Version Usage</div>
-                <div className="usage-bars">
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill latest" style={{ height: `${versionUsage[0]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">0.57.x</div>
-                  </div>
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill previous" style={{ height: `${versionUsage[1]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">0.56.x</div>
-                  </div>
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill legacy" style={{ height: `${versionUsage[2]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">legacy</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="chart-container">
-                <div className="chart-title">Channel Distribution</div>
-                <div className="pie-chart-wrap">
-                  <div className="pie-chart" style={{ background: channelGradient }} />
-                  <div className="pie-legend">
-                    <span className="legend-item"><i className="legend-dot stable" />Stable {channelDistribution[0]}%</span>
-                    <span className="legend-item"><i className="legend-dot beta" />Beta {channelDistribution[1]}%</span>
-                    <span className="legend-item"><i className="legend-dot canary" />Canary {channelDistribution[2]}%</span>
-                  </div>
+                <div className="chart-title">Fleet split</div>
+                <div className="split-rows">
+                  {splits.map((split) => {
+                    const total = split.parts.reduce((sum, part) => sum + part.clients, 0)
+                    return (
+                      <div className="split-row" key={split.label}>
+                        <span className="split-label">{split.label}</span>
+                        <span className="split-bar" style={{ transform: `scaleX(${progress})` }}>
+                          {split.parts.map((part, i) => (
+                            <span key={part.name} className={`split-seg seg-${i}`} style={{ flexGrow: part.clients }} />
+                          ))}
+                        </span>
+                        <span className="split-legend">
+                          {split.parts.map((part, i) => (
+                            <span key={part.name}><i className={`split-key seg-${i}`} />{part.name} {pct(part.clients, total)}%</span>
+                          ))}
+                        </span>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             </div>
-
           </div>
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
 // Shared card color palette for features and platforms
 const featureColors = [
@@ -816,7 +834,7 @@ export default function HomePage() {
 
   return (
     <Layout description="FaynoSync is a self-hosted auto-updater service for desktop and cross-platform apps: multi-cloud distribution, telemetry, and secure delivery you control.">
-      <div className="bg-gradient relative overflow-hidden">
+      <div className="bg-gradient relative overflow-clip">
         {/* Animated Background Elements */}
         <FloatingParticles />
         <GeometricShapes />
@@ -856,7 +874,7 @@ export default function HomePage() {
               GitHub
             </a>
           </div>
-          <HeroUpdateFlow />
+          <ReleaseOrchestration fallback={<HeroUpdateFlow />} />
         </section>
 
         {/* Updaters Showcase Carousel */}
@@ -913,7 +931,7 @@ export default function HomePage() {
               </div>
               <div className="space-y-6">
                 <div className="dashboard-mockup-container">
-                  <DashboardMockup isBooting={visibleSections.has('intro')} />
+                  <DashboardMockup />
                 </div>
               </div>
             </div>
