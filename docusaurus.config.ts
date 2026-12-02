@@ -126,6 +126,10 @@ const config: Config = {
             from: ['/docs/getting-started/local-development', '/docs/getting-started/docker-development'],
             to: '/docs/getting-started/local-deploy',
           },
+          {
+            from: '/docs',
+            to: '/docs/intro',
+          },
         ],
       },
     ],

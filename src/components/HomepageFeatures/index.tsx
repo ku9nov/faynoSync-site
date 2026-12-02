@@ -769,7 +769,7 @@ const platforms = [
 const useCases = [
   {
     title: 'Desktop Applications',
-    description: 'Perfect for Electron apps, native desktop applications, and cross-platform software that needs reliable update mechanisms.',
+    description: 'Auto-updates for Electron, Tauri, Velopack, Sparkle and Squirrel apps on Windows, macOS and Linux.',
     icon: <Laptop className="h-8 w-8" />,
     color: featureColors[1], // cyan
   },
@@ -780,14 +780,14 @@ const useCases = [
     color: featureColors[2], // green
   },
   {
-    title: 'Enterprise Software',
-    description: 'Meet enterprise requirements with advanced security, compliance features, and detailed audit trails.',
+    title: 'Security-Sensitive Software',
+    description: 'TUF-signed update metadata, team-based access control and private apps for software where update integrity matters.',
     icon: <Shield className="h-8 w-8" />,
     color: featureColors[0], // purple
   },
   {
-    title: 'SaaS Platforms',
-    description: 'Provide seamless updates for client applications while maintaining high availability and performance.',
+    title: 'Self-Hosted Infrastructure',
+    description: 'Run the update server on your own servers and S3-compatible storage. Your metadata, your signing keys, no vendor lock-in.',
     icon: <Cloud className="h-8 w-8" />,
     color: featureColors[3], // yellow
   }
