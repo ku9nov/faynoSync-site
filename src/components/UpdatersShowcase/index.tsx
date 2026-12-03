@@ -3,6 +3,7 @@ import Link from '@docusaurus/Link'
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion'
 import { SiElectron, SiTauri } from 'react-icons/si'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import SectionHeader from '../SectionHeader'
 import styles from './styles.module.css'
 
 type Updater = {
@@ -244,14 +245,11 @@ export default function UpdatersShowcase() {
   }
 
   return (
-    <section className={styles.section} id="updaters" data-scroll-section>
-      <h2 className={`text-4xl font-bold text-center text-white mb-4 section-title-enhanced ${styles.heading}`}>
-        <span className="gradient-text">Works With Your Updater</span>
-      </h2>
-      <p className={styles.subtitle}>
-        One backend, every desktop update mechanism. Pick the client you already ship —
-        faynoSync speaks its protocol natively.
-      </p>
+    <section className={`home-section ${styles.section}`} id="updaters">
+      <SectionHeader
+        title="Works With Your Updater"
+        subtitle="One backend, every desktop update mechanism. Pick the client you already ship — faynoSync speaks its protocol natively."
+      />
 
       <div
         className={styles.stage}

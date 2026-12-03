@@ -8,64 +8,7 @@ import UpdatersShowcase from '../UpdatersShowcase';
 import UseCaseCard from '../UseCaseCard';
 import KeyFeaturesBento from '../KeyFeaturesBento';
 import ReleaseFlow from '../ReleaseFlow';
-
-// Hook for scroll-triggered animations
-const useScrollAnimation = () => {
-  const [visibleSections, setVisibleSections] = useState<Set<string>>(new Set<string>());
-  const [visibleCards, setVisibleCards] = useState<Set<string>>(new Set<string>());
-  
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cardRevealTimers: number[] = [];
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting && entry.target.id) {
-            setVisibleSections((prev) => {
-              if (prev.has(entry.target.id)) {
-                return prev;
-              }
-
-              return new Set(prev).add(entry.target.id);
-            });
-            
-            if (entry.target.id === 'features') {
-              const revealFeatures = () => {
-                setVisibleCards((prev) => {
-                  if (prev.has('features-cards')) {
-                    return prev;
-                  }
-
-                  return new Set(prev).add('features-cards');
-                });
-              };
-
-              if (prefersReducedMotion) {
-                revealFeatures();
-              } else {
-                cardRevealTimers.push(window.setTimeout(revealFeatures, 360));
-              }
-            }
-
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.18, rootMargin: '0px 0px -80px 0px' }
-    );
-
-    const sections = document.querySelectorAll('[data-scroll-section]');
-    sections.forEach((section) => observer.observe(section));
-
-    return () => {
-      cardRevealTimers.forEach((timer) => window.clearTimeout(timer));
-      observer.disconnect();
-    };
-  }, []);
-
-  return { visibleSections, visibleCards };
-};
+import SectionHeader from '../SectionHeader';
 
 // Floating particles component
 const FloatingParticles = () => {
@@ -114,7 +57,7 @@ const FloatingParticles = () => {
       pulse: number;
     }> = [];
 
-    const colors = ['#8B5CF6', '#06B6D4', '#10B981', '#F59E0B', '#EF4444'];
+    const colors = ['#8b93ff', '#a5b4fc', '#c7d2fe', '#6366f1'];
 
     for (let i = 0; i < 64; i++) {
       particles.push({
@@ -228,48 +171,9 @@ const telemetryMock = {
   ],
 } as const
 
-const useRevealProgress = (durationMs = 800) => {
-  const ref = useRef<HTMLDivElement>(null)
-  const [progress, setProgress] = useState(0)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
-      setProgress(1)
-      return
-    }
-
-    let frame = 0
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return
-        observer.disconnect()
-        const start = performance.now()
-        const tick = (now: number) => {
-          const t = Math.min(1, (now - start) / durationMs)
-          setProgress(1 - Math.pow(1 - t, 3))
-          if (t < 1) frame = requestAnimationFrame(tick)
-        }
-        frame = requestAnimationFrame(tick)
-      },
-      { threshold: 0.35 }
-    )
-    observer.observe(el)
-
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-    }
-  }, [durationMs])
-
-  return { ref, progress }
-}
-
 const DashboardMockup = () => {
-  const { ref, progress } = useRevealProgress()
   const { summary, daily, versions, rollout, splits } = telemetryMock
-  const count = (value: number) => Math.round(value * progress).toLocaleString('en-US')
+  const count = (value: number) => value.toLocaleString('en-US')
   const pct = (part: number, whole: number) => Math.round((part / whole) * 100)
 
   const chartMax = 1300
@@ -288,7 +192,7 @@ const DashboardMockup = () => {
   ]
 
   return (
-    <div className="dashboard-mockup" ref={ref}>
+    <div className="dashboard-mockup">
       <div className="mockup-window">
         <div className="mockup-header">
           <div className="mockup-dots" aria-hidden="true">
@@ -344,8 +248,8 @@ const DashboardMockup = () => {
               </div>
               <svg viewBox="0 0 300 84" className="trend-chart" role="img" aria-label="Daily unique clients and clients on the latest version, last 7 days">
                 <line x1="0" y1="83.5" x2="300" y2="83.5" className="trend-baseline" />
-                <path d={uniquePath} pathLength={1} className="trend-line unique" style={{ strokeDashoffset: 1 - progress }} />
-                <path d={latestPath} pathLength={1} className="trend-line latest" style={{ strokeDashoffset: 1 - progress }} />
+                <path d={uniquePath} pathLength={1} className="trend-line unique" />
+                <path d={latestPath} pathLength={1} className="trend-line latest" />
               </svg>
               <div className="trend-axis" aria-hidden="true">
                 {daily.days.map((day) => <span key={day}>{day}</span>)}
@@ -360,19 +264,19 @@ const DashboardMockup = () => {
                     <div className="usage-row" key={v.version}>
                       <span className="usage-label">{v.version}</span>
                       <span className="usage-track">
-                        <span className={`usage-fill ${v.tone}`} style={{ transform: `scaleX(${(v.clients / summary.uniqueClients) * progress})` }} />
+                        <span className={`usage-fill ${v.tone}`} style={{ transform: `scaleX(${v.clients / summary.uniqueClients})` }} />
                       </span>
-                      <span className="usage-value">{Math.round(pct(v.clients, summary.uniqueClients) * progress)}%</span>
+                      <span className="usage-value">{pct(v.clients, summary.uniqueClients)}%</span>
                     </div>
                   ))}
                 </div>
                 <div className="rollout-row">
                   <div className="rollout-meta">
                     <span>Rollout {rollout.version}</span>
-                    <span><strong>{Math.round(adoption * progress)}%</strong> / {rollout.target}% target</span>
+                    <span><strong>{adoption}%</strong> / {rollout.target}% target</span>
                   </div>
                   <span className="usage-track rollout-track">
-                    <span className="usage-fill latest" style={{ transform: `scaleX(${(adoption / 100) * progress})` }} />
+                    <span className="usage-fill latest" style={{ transform: `scaleX(${adoption / 100})` }} />
                     <i className="rollout-target" style={{ left: `${rollout.target}%` }} />
                   </span>
                 </div>
@@ -386,7 +290,7 @@ const DashboardMockup = () => {
                     return (
                       <div className="split-row" key={split.label}>
                         <span className="split-label">{split.label}</span>
-                        <span className="split-bar" style={{ transform: `scaleX(${progress})` }}>
+                        <span className="split-bar">
                           {split.parts.map((part, i) => (
                             <span key={part.name} className={`split-seg seg-${i}`} style={{ flexGrow: part.clients }} />
                           ))}
@@ -425,25 +329,21 @@ const features = [
     icon: <Cloud className="h-8 w-8" />,
     title: 'Unified Registry & Staged Rollouts',
     description: 'A centralized registry for every application type — versions, channels, and platforms stay consistent in one place. The same registry powers staged (canary) rollouts: release each version to a controlled percentage of your fleet with deterministic, sticky bucketing, then ramp to 100% once it looks healthy.',
-    color: featureColors[0],
   },
   {
     icon: <Shield className="h-8 w-8" />,
     title: 'Security',
     description: 'Keep your S3 buckets and applications private — downloads are only accessible through authenticated access or verified with The Update Framework (TUF).',
-    color: featureColors[1],
   },
   {
     icon: <Rocket className="h-8 w-8" />,
     title: 'Application Management',
     description: 'Publish, modify, and update your applications with ease. Manage the full lifecycle and track rollout health with aggregated client failure reports.',
-    color: featureColors[3],
   },
   {
     icon: <Users className="h-8 w-8" />,
     title: 'Team Management',
     description: 'Create and manage team users with granular permissions. Control access to applications and resources with fine-grained authorization.',
-    color: featureColors[4],
   },
   {
     icon: <Zap className="h-8 w-8" />,
@@ -455,31 +355,26 @@ const features = [
         —edge-first update checks from S3-backed manifests, plus an optimized telemetry beacon path at scale.
       </>
     ),
-    color: featureColors[5],
   },
   {
     icon: <BarChart2 className="h-8 w-8" />,
     title: 'Telemetry System',
     description: 'Gain valuable insights with detailed analytics about your application\'s usage, version distribution, and user base across platforms.',
-    color: featureColors[6],
   },
   {
     icon: <GitMerge className="h-8 w-8" />,
     title: 'Required Intermediate Builds',
     description: 'Enforce specific update paths for breaking changes and critical updates, ensuring safe and controlled application upgrades.',
-    color: featureColors[0],
   },
   {
     icon: <Globe className="h-8 w-8" />,
     title: 'Multi-Cloud Storage',
     description: 'Seamless integration with AWS S3, MinIO, Digital Ocean Spaces, and GCP Cloud Storage for maximum flexibility and reliability.',
-    color: featureColors[3],
   },
   {
     icon: <AlertTriangle className="h-8 w-8" />,
     title: 'Crash & Failure Reports',
     description: 'Collect crash, failed-update, and failed-install reports from clients, aggregated into deduplicated groups by version, channel, and platform — with open/resolved/muted triage status.',
-    color: featureColors[1],
   },
 ]
 
@@ -506,25 +401,21 @@ const useCases = [
     title: 'Desktop Applications',
     description: 'Perfect for Electron apps, native desktop applications, and cross-platform software that needs reliable update mechanisms.',
     icon: <Laptop className="h-8 w-8" />,
-    color: featureColors[1], // cyan
   },
   {
     title: 'Development Teams',
     description: 'Streamline your development workflow with automated deployment pipelines and version management.',
     icon: <Users className="h-8 w-8" />,
-    color: featureColors[2], // green
   },
   {
     title: 'Enterprise Software',
     description: 'Meet enterprise requirements with advanced security, compliance features, and detailed audit trails.',
     icon: <Shield className="h-8 w-8" />,
-    color: featureColors[0], // purple
   },
   {
     title: 'SaaS Platforms',
     description: 'Provide seamless updates for client applications while maintaining high availability and performance.',
     icon: <Cloud className="h-8 w-8" />,
-    color: featureColors[3], // yellow
   }
 ]
 
@@ -533,7 +424,6 @@ const formatStars = (count: number) =>
 
 export default function HomePage() {
   const { siteConfig } = useDocusaurusContext()
-  const { visibleSections } = useScrollAnimation()
   const [stars, setStars] = useState<number | null>(null)
 
   useEffect(() => {
@@ -551,7 +441,7 @@ export default function HomePage() {
 
   return (
     <Layout description="FaynoSync is a self-hosted auto-updater service for desktop and cross-platform apps: multi-cloud distribution, telemetry, and secure delivery you control.">
-      <div className="bg-gradient relative overflow-clip">
+      <div className="home-page bg-gradient relative overflow-clip">
         {/* Animated Background Elements */}
         <FloatingParticles />
         <GeometricShapes />
@@ -598,94 +488,55 @@ export default function HomePage() {
         <UpdatersShowcase />
 
         {/* Introduction Section */}
-        <section 
-          className={`py-16 px-4 bg-white/5 scroll-reveal ${visibleSections.has('intro') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="intro"
-        >
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-              <span className="gradient-text">Why Choose FaynoSync?</span>
-            </h2>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              <div>
-                <h3 className="text-2xl font-semibold text-white mb-6">
-                  The Complete Auto-Updater Solution
-                </h3>
-                <p className="text-lg text-gray-200 mb-6">
-                  FaynoSync simplifies secure desktop app updates across platforms and cloud providers with one unified workflow.
-                </p>
-                <p className="text-lg text-gray-200 mb-6">
-                  Built for reliability and fast integration, it combines multi-cloud distribution, API-first automation, telemetry-driven insights, and performance-focused delivery.
-                </p>
-                <div className="space-y-4 mb-6">
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Star className="h-5 w-5 text-yellow-400 tech-icon" />
-                    <span className="text-white">Enterprise Ready</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Lock className="h-5 w-5 text-green-400 tech-icon" />
-                    <span className="text-white">Secure by Design</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Zap className="h-5 w-5 text-blue-400 tech-icon" />
-                    <span className="text-white">High Performance</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Download className="h-5 w-5 text-green-400 tech-icon" />
-                    <span className="text-white">Multi-cloud storage and deployment flexibility</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Upload className="h-5 w-5 text-blue-400 tech-icon" />
-                    <span className="text-white">RESTful API and docs for quick integration</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Database className="h-5 w-5 text-purple-400 tech-icon" />
-                    <span className="text-white">Optimized caching and low-latency update delivery</span>
-                  </div>
-                </div>
-
-              </div>
-              <div className="space-y-6">
-                <div className="dashboard-mockup-container">
-                  <DashboardMockup />
-                </div>
-              </div>
+        <section className="home-section" id="intro">
+          <div className="home-container home-split">
+            <div>
+              <SectionHeader
+                align="left"
+                title="Why Choose FaynoSync?"
+                subtitle="The complete auto-updater solution: secure desktop app updates across platforms and cloud providers, in one unified workflow."
+              />
+              <p className="home-copy">
+                Built for reliability and fast integration, it combines multi-cloud distribution, API-first automation, telemetry-driven insights, and performance-focused delivery.
+              </p>
+              <ul className="home-checklist">
+                <li><Star />Enterprise Ready</li>
+                <li><Lock />Secure by Design</li>
+                <li><Zap />High Performance</li>
+                <li><Download />Multi-cloud storage and deployment flexibility</li>
+                <li><Upload />RESTful API and docs for quick integration</li>
+                <li><Database />Optimized caching and low-latency update delivery</li>
+              </ul>
+            </div>
+            <div className="dashboard-mockup-container">
+              <DashboardMockup />
             </div>
           </div>
         </section>
 
-        {/* Enhanced Key Features Section */}
-        <section 
-          className={`py-16 px-4 relative scroll-reveal reveal-pattern-features ${visibleSections.has('features') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="features"
-        >
-          <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-            <span className="gradient-text">Key Features</span>
-          </h2>
-          <KeyFeaturesBento features={features} />
+        <section className="home-section" id="features">
+          <div className="home-container">
+            <SectionHeader
+              title="Key Features"
+              subtitle="Registry, staged rollouts, TUF signing, caching and telemetry in one self-hosted update server."
+            />
+            <KeyFeaturesBento features={features} />
+          </div>
         </section>
 
-        {/* Enhanced Use Cases Section */}
-        <section 
-          className={`py-16 px-4 bg-white/5 section-enhanced scroll-reveal reveal-pattern-usecases ${visibleSections.has('usecases') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="usecases"
-        >
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-              <span className="gradient-text">Perfect For</span>
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {useCases.map((useCase, idx) => (
+        <section className="home-section" id="usecases">
+          <div className="home-container">
+            <SectionHeader
+              title="Perfect For"
+              subtitle="Built for teams that ship desktop and cross-platform apps and want to run their own update infrastructure."
+            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {useCases.map((useCase) => (
                 <UseCaseCard
                   key={useCase.title}
                   title={useCase.title}
                   description={useCase.description}
                   icon={useCase.icon}
-                  color={useCase.color}
-                  index={idx}
                 />
               ))}
             </div>

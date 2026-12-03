@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import SectionHeader from '../SectionHeader'
 import Board from './Board'
 import { DURATION } from './timing'
 import styles from './flow.module.css'
@@ -93,7 +94,7 @@ export default function ReleaseFlow() {
   return (
     <div ref={rootRef} className={styles.section}>
       <div className={styles.copy}>
-        <h2 className={styles.heading}>From CI build to every device.</h2>
+        <SectionHeader align="left" title="From CI build to every device." />
         <ol className={styles.steps} aria-label="Release pipeline">
           {STAGES.map((item, i) => (
             <li key={item.label}>
