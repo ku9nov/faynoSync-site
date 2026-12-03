@@ -6571,7 +6571,8 @@ html.ro-snap.ro-snap-hard {
 
 @media (max-width: 600px) {
   .ro3-caption,
-  .ro3-term-row {
+  .ro3-term-row,
+  .ro3-file span {
     display: none !important;
   }
 }

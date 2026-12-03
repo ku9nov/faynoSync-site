@@ -1,6 +1,10 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLoader } from '@react-three/fiber'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
+import { Glow, PALETTE, getMaterials } from './look'
 
 const FONT = '"Inter", "Segoe UI", system-ui, sans-serif'
 const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace'
@@ -98,177 +102,263 @@ export const drawShippingLabel = (ext: string, plat: string, accent: string) => 
   }
 }
 
-export const drawDrawerLabel = (text: string) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-  ctx.fillStyle = '#0d1330'
+export const drawAssetsTile = (accent: string) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+  ctx.fillStyle = '#0d1233'
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = '#1c2552'
-  roundRect(ctx, w * 0.06, h * 0.22, w * 0.42, h * 0.56, 8)
-  ctx.fill()
-  ctx.fillStyle = '#c7d2fe'
-  ctx.font = `600 ${Math.round(h * 0.3)}px ${MONO}`
-  ctx.textAlign = 'left'
-  ctx.fillText(text, w * 0.09, h * 0.6)
-}
-
-const Keyboard = ({ width, depth }: { width: number; depth: number }) => {
-  const ref = useRef<THREE.InstancedMesh>(null)
-  const cols = 13
-  const rows = 5
-  useLayoutEffect(() => {
-    const mesh = ref.current
-    if (!mesh) return
-    const dummy = new THREE.Object3D()
-    const kw = width / cols
-    const kd = depth / rows
-    let i = 0
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wide = r === rows - 1 && c >= 4 && c <= 8
-        if (r === rows - 1 && c > 4 && c <= 8) continue
-        dummy.position.set(-width / 2 + kw * (wide ? 6.5 : c + 0.5), 0, -depth / 2 + kd * (r + 0.5))
-        dummy.scale.set(wide ? 5 : 1, 1, 1)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(i++, dummy.matrix)
+  const cols = 5
+  const rows = 3
+  const cell = Math.min(w / (cols + 1), h / (rows + 1))
+  const gapX = (w - cols * cell) / (cols + 1)
+  const gapY = (h - rows * cell) / (rows + 1)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = gapX + c * (cell + gapX)
+      const y = gapY + r * (cell + gapY)
+      const k = (r * cols + c) % 4
+      ctx.globalAlpha = k === 0 ? 1 : 0.55
+      ctx.fillStyle = k === 0 ? accent : '#2b3470'
+      roundRect(ctx, x, y, cell, cell, cell * 0.24)
+      ctx.fill()
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = k === 0 ? '#0d1233' : accent
+      if (k % 2) {
+        ctx.beginPath()
+        ctx.arc(x + cell / 2, y + cell / 2, cell * 0.2, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        ctx.fillRect(x + cell * 0.3, y + cell * 0.3, cell * 0.4, cell * 0.4)
       }
     }
-    mesh.count = i
-    mesh.instanceMatrix.needsUpdate = true
-  }, [width, depth])
+  }
+  ctx.globalAlpha = 1
+}
+
+export const drawDrawerLabel = (text: string, accent: string) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+  const bg = ctx.createLinearGradient(0, 0, 0, h)
+  bg.addColorStop(0, '#060920')
+  bg.addColorStop(1, '#0f1538')
+  ctx.fillStyle = bg
+  roundRect(ctx, 2, 2, w - 4, h - 4, h * 0.22)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(165, 180, 252, 0.28)'
+  ctx.lineWidth = 3
+  ctx.stroke()
+  ctx.fillStyle = accent
+  ctx.beginPath()
+  ctx.arc(h * 0.5, h * 0.5, h * 0.12, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#d7defd'
+  ctx.font = `600 ${Math.round(h * 0.4)}px ${MONO}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, h * 0.9, h * 0.53)
+}
+
+const DEVICES_URL = '/models/devices.glb'
+const withMeshopt = (loader: GLTFLoader) => {
+  loader.setMeshoptDecoder(MeshoptDecoder)
+}
+export const preloadDevices = () => useLoader.preload(GLTFLoader, DEVICES_URL, withMeshopt)
+
+type Part = { geometry: THREE.BufferGeometry; material: string }
+type Node = { parts: Part[]; position: THREE.Vector3 }
+
+let bezelMaterial: THREE.MeshBasicMaterial | null = null
+let ledMaterial: THREE.MeshBasicMaterial | null = null
+const kitMaterial = (name: string): THREE.Material => {
+  const M = getMaterials()
+  if (name === 'Shell') return M.shell
+  if (name === 'Trim') return M.trim
+  if (name === 'Keys') return M.keys
+  if (name === 'Trackpad') return M.shellDeep
+  if (name === 'Led') return (ledMaterial ??= new THREE.MeshBasicMaterial({ color: PALETTE.cyan, toneMapped: false }))
+  return (bezelMaterial ??= new THREE.MeshBasicMaterial({ color: '#05070f', toneMapped: false }))
+}
+
+const prepared = new WeakMap<THREE.Object3D, Record<string, Node>>()
+const useDeviceNodes = () => {
+  const gltf = useLoader(GLTFLoader, DEVICES_URL, withMeshopt)
+  let nodes = prepared.get(gltf.scene)
+  if (!nodes) {
+    nodes = {}
+    for (const name of ['LaptopBody', 'LaptopLid', 'MonitorBody', 'TowerBody']) {
+      const object = gltf.scene.getObjectByName(name)
+      if (!object) continue
+      const parts: Part[] = []
+      object.traverse((child) => {
+        const mesh = child as THREE.Mesh
+        if (!mesh.isMesh) return
+        const material = (mesh.material as THREE.Material).name
+        if (material === 'Screen') {
+          const uv = mesh.geometry.getAttribute('uv')
+          for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - uv.getY(k))
+          uv.needsUpdate = true
+        }
+        parts.push({ geometry: mesh.geometry, material })
+      })
+      nodes[name] = { parts, position: object.position.clone() }
+    }
+    prepared.set(gltf.scene, nodes)
+  }
+  return nodes
+}
+
+const Parts = ({ node, map, screenRef }: { node?: Node; map?: THREE.Texture; screenRef?: React.Ref<THREE.MeshBasicMaterial> }) => (
+  <>
+    {node?.parts.map((part, i) =>
+      part.material === 'Screen' ? (
+        <mesh key={i} geometry={part.geometry}>
+          <meshBasicMaterial ref={screenRef} map={map} toneMapped={false} />
+        </mesh>
+      ) : (
+        <mesh key={i} geometry={part.geometry} material={kitMaterial(part.material)} />
+      )
+    )}
+  </>
+)
+
+type DeviceProps = { map: THREE.Texture; screenRef?: React.Ref<THREE.MeshBasicMaterial> }
+
+const LaptopModel = ({ map, screenRef, lidRef }: DeviceProps & { lidRef?: React.Ref<THREE.Group> }) => {
+  const nodes = useDeviceNodes()
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, cols * rows]}>
-      <boxGeometry args={[(width / cols) * 0.82, 0.012, (depth / rows) * 0.8]} />
-      <meshStandardMaterial color="#141a3a" roughness={0.6} metalness={0.2} />
-    </instancedMesh>
+    <group>
+      <Parts node={nodes.LaptopBody} />
+      <group ref={lidRef} position={nodes.LaptopLid?.position} rotation-x={-0.22}>
+        <Parts node={nodes.LaptopLid} map={map} screenRef={screenRef} />
+      </group>
+    </group>
   )
 }
 
-const aluminium = { color: '#3a4580', metalness: 0.65, roughness: 0.32, clearcoat: 0.4, clearcoatRoughness: 0.3 }
+const MonitorModel = ({ map, screenRef, tower }: DeviceProps & { tower: boolean }) => {
+  const nodes = useDeviceNodes()
+  return (
+    <group>
+      <Parts node={nodes.MonitorBody} map={map} screenRef={screenRef} />
+      {tower && (
+        <group position={[0.98, -0.32, -0.05]}>
+          <Parts node={nodes.TowerBody} />
+          <Glow color={PALETTE.cyan} size={0.24} opacity={0.6} position={[0, -0.2, 0.33]} />
+        </group>
+      )}
+    </group>
+  )
+}
 
-export const Laptop = ({ map, screenRef, lidRef }: { map: THREE.Texture; screenRef?: React.Ref<THREE.MeshBasicMaterial>; lidRef?: React.Ref<THREE.Group> }) => (
-  <group>
-    <RoundedBox args={[1.5, 0.05, 1.0]} radius={0.022} smoothness={4} position={[0, -0.02, 0.28]}>
-      <meshPhysicalMaterial {...aluminium} />
-    </RoundedBox>
-    <group position={[0, 0.006, 0.2]}>
-      <Keyboard width={1.24} depth={0.42} />
-    </group>
-    <mesh position={[0, 0.006, 0.62]} rotation-x={-Math.PI / 2}>
-      <planeGeometry args={[0.46, 0.24]} />
-      <meshStandardMaterial color="#323c74" roughness={0.45} metalness={0.4} />
-    </mesh>
-    <mesh position={[0, 0.0, -0.215]} rotation-z={Math.PI / 2}>
-      <cylinderGeometry args={[0.022, 0.022, 1.3, 16]} />
-      <meshStandardMaterial color="#232a5a" metalness={0.6} roughness={0.35} />
-    </mesh>
-    <group ref={lidRef} position={[0, 0.0, -0.22]} rotation-x={-0.22}>
-      <RoundedBox args={[1.5, 0.98, 0.035]} radius={0.02} smoothness={4} position={[0, 0.49, 0]}>
-        <meshPhysicalMaterial {...aluminium} />
-      </RoundedBox>
-      <mesh position={[0, 0.5, 0.019]}>
-        <planeGeometry args={[1.38, 0.86]} />
-        <meshBasicMaterial color="#05070f" toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0.5, 0.02]}>
-        <planeGeometry args={[1.32, 0.8]} />
-        <meshBasicMaterial ref={screenRef} map={map} toneMapped={false} />
-      </mesh>
-    </group>
-  </group>
+export const Laptop = (props: DeviceProps & { lidRef?: React.Ref<THREE.Group> }) => (
+  <Suspense fallback={null}>
+    <LaptopModel {...props} />
+  </Suspense>
 )
 
-export const Monitor = ({ map, screenRef, tower = false }: { map: THREE.Texture; screenRef?: React.Ref<THREE.MeshBasicMaterial>; tower?: boolean }) => (
-  <group>
-    <RoundedBox args={[1.42, 0.86, 0.05]} radius={0.022} smoothness={4} position={[0, 0.08, 0]}>
-      <meshPhysicalMaterial color="#1c2350" metalness={0.5} roughness={0.35} clearcoat={0.5} />
-    </RoundedBox>
-    <mesh position={[0, 0.1, 0.026]}>
-      <planeGeometry args={[1.32, 0.74]} />
-      <meshBasicMaterial ref={screenRef} map={map} toneMapped={false} />
-    </mesh>
-    <RoundedBox args={[0.1, 0.32, 0.06]} radius={0.02} smoothness={3} position={[0, -0.47, -0.05]}>
-      <meshPhysicalMaterial {...aluminium} />
-    </RoundedBox>
-    <RoundedBox args={[0.62, 0.035, 0.32]} radius={0.015} smoothness={3} position={[0, -0.63, 0]}>
-      <meshPhysicalMaterial {...aluminium} />
-    </RoundedBox>
-    {tower && (
-      <group position={[0.98, -0.32, -0.05]}>
-        <RoundedBox args={[0.32, 0.66, 0.6]} radius={0.03} smoothness={3}>
-          <meshPhysicalMaterial color="#1c2350" metalness={0.5} roughness={0.35} clearcoat={0.5} />
-        </RoundedBox>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <mesh key={i} position={[0, 0.18 - i * 0.06, 0.302]}>
-            <boxGeometry args={[0.2, 0.012, 0.004]} />
-            <meshBasicMaterial color="#0a0e22" />
-          </mesh>
-        ))}
-        <mesh position={[0, -0.22, 0.303]}>
-          <circleGeometry args={[0.025, 16]} />
-          <meshBasicMaterial color="#22d3ee" toneMapped={false} />
-        </mesh>
-      </group>
-    )}
-  </group>
+export const Monitor = ({ tower = false, ...props }: DeviceProps & { tower?: boolean }) => (
+  <Suspense fallback={null}>
+    <MonitorModel {...props} tower={tower} />
+  </Suspense>
 )
 
 export const ServerBody = ({ width, height, depth }: { width: number; height: number; depth: number }) => {
-  const screws = useMemo(() => [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sy]) => [sx * (width / 2 - 0.09), sy * (height / 2 - 0.09)] as const), [width, height])
+  const M = getMaterials()
+  const front = depth / 2
+  const recessW = width - 0.22
+  const recessH = height - 0.22
+  const finsRef = useRef<THREE.InstancedMesh>(null)
+  const fins = 7
+  useLayoutEffect(() => {
+    const mesh = finsRef.current
+    if (!mesh) return
+    const dummy = new THREE.Object3D()
+    let k = 0
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < fins; i++) {
+        dummy.position.set(side * (width / 2 + 0.018), 0, -depth / 2 + 0.16 + i * ((depth - 0.36) / (fins - 1)))
+        dummy.updateMatrix()
+        mesh.setMatrixAt(k++, dummy.matrix)
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true
+  }, [width, depth])
+  const screws = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sy]) => [sx * (recessW / 2 + 0.045), sy * (recessH / 2 + 0.045)] as const)
   return (
     <group>
-      <RoundedBox args={[width, height, depth]} radius={0.07} smoothness={4}>
-        <meshPhysicalMaterial color="#1a2250" metalness={0.55} roughness={0.32} clearcoat={0.6} clearcoatRoughness={0.25} />
-      </RoundedBox>
-      <RoundedBox args={[0.08, height * 0.92, 0.06]} radius={0.02} smoothness={3} position={[-width / 2 - 0.02, 0, depth / 2 - 0.04]}>
-        <meshPhysicalMaterial {...aluminium} />
-      </RoundedBox>
-      <RoundedBox args={[0.08, height * 0.92, 0.06]} radius={0.02} smoothness={3} position={[width / 2 + 0.02, 0, depth / 2 - 0.04]}>
-        <meshPhysicalMaterial {...aluminium} />
-      </RoundedBox>
-      {screws.map(([x, y], i) => (
-        <mesh key={i} position={[x, y, depth / 2 + 0.002]}>
-          <circleGeometry args={[0.022, 16]} />
-          <meshStandardMaterial color="#5c67a8" metalness={0.8} roughness={0.3} />
-        </mesh>
-      ))}
-      {Array.from({ length: 14 }, (_, i) => (
-        <mesh key={i} position={[-width / 2 + 0.35 + i * ((width - 0.7) / 13), height / 2 - 0.12, depth / 2 + 0.003]}>
-          <planeGeometry args={[0.035, 0.1]} />
-          <meshBasicMaterial color="#070a1a" />
-        </mesh>
-      ))}
-      <mesh position={[0, height / 2 - 0.035, depth / 2 - 0.01]}>
-        <boxGeometry args={[width - 0.3, 0.018, 0.02]} />
-        <meshBasicMaterial color="#22d3ee" toneMapped={false} transparent opacity={0.75} />
+      <RoundedBox args={[width, height, depth]} radius={0.09} smoothness={4} material={M.shell} />
+      <mesh position={[0, 0, front + 0.002]}>
+        <planeGeometry args={[recessW, recessH]} />
+        <meshStandardMaterial color="#05071a" roughness={0.9} metalness={0.1} />
       </mesh>
+      {[
+        [0, recessH / 2 + 0.012, recessW + 0.05, 0.024],
+        [0, -recessH / 2 - 0.012, recessW + 0.05, 0.024],
+        [-recessW / 2 - 0.012, 0, 0.024, recessH],
+        [recessW / 2 + 0.012, 0, 0.024, recessH],
+      ].map(([x, y, w, h], i) => (
+        <RoundedBox key={i} args={[w, h, 0.03]} radius={0.01} smoothness={2} position={[x, y, front + 0.01]} material={M.trim} />
+      ))}
+      {screws.map(([x, y], i) => (
+        <mesh key={i} position={[x, y, front + 0.004]} material={M.screw}>
+          <circleGeometry args={[0.018, 16]} />
+        </mesh>
+      ))}
+      <instancedMesh ref={finsRef} args={[undefined, M.trim, fins * 2]}>
+        <boxGeometry args={[0.036, height * 0.72, 0.035]} />
+      </instancedMesh>
+      <RoundedBox args={[width - 0.16, 0.07, depth - 0.12]} radius={0.025} smoothness={3} position={[0, -height / 2 - 0.075, 0]} material={M.trim} />
+      <mesh position={[0, -height / 2 - 0.035, front - 0.1]}>
+        <boxGeometry args={[width - 0.3, 0.012, 0.01]} />
+        <meshBasicMaterial color={PALETTE.cyan} toneMapped={false} />
+      </mesh>
+      <Glow color={PALETTE.cyan} size={[width * 1.25, 0.32]} opacity={0.4} position={[0, -height / 2 - 0.04, front - 0.05]} />
+      <mesh position={[0, height / 2 - 0.035, front - 0.01]}>
+        <boxGeometry args={[width - 0.3, 0.016, 0.02]} />
+        <meshBasicMaterial color={PALETTE.cyan} toneMapped={false} transparent opacity={0.75} />
+      </mesh>
+      <Glow color={PALETTE.cyan} size={[width * 1.1, 0.26]} opacity={0.3} position={[0, height / 2 - 0.035, front + 0.02]} />
     </group>
   )
 }
 
-export const Drawer = ({ label, width = 2.3, ledRef, groupRef, y, z }: {
+export const Drawer = ({ label, accent = PALETTE.cyan, width = 2.3, ledRef, glowRef, groupRef, y, z }: {
   label: string
+  accent?: string
   width?: number
   ledRef?: React.Ref<THREE.MeshStandardMaterial>
+  glowRef?: React.Ref<THREE.SpriteMaterial>
   groupRef?: React.Ref<THREE.Group>
   y: number
   z: number
 }) => {
-  const map = useMemo(() => makeTexture(512, 80, drawDrawerLabel(label)), [label])
+  const M = getMaterials()
+  const h = 0.34
+  const map = useMemo(() => makeTexture(1024, 128, drawDrawerLabel(label, accent)), [label, accent])
+  const led = useMemo(() => new THREE.MeshStandardMaterial({ color: '#0b1230', emissive: PALETTE.cyan, emissiveIntensity: 0.05, toneMapped: false }), [])
+  useImperativeHandle(ledRef, () => led, [led])
+  useEffect(() => () => led.dispose(), [led])
   return (
     <group ref={groupRef} position={[0, y, z]}>
-      <RoundedBox args={[width, 0.36, 0.07]} radius={0.02} smoothness={3}>
-        <meshPhysicalMaterial color="#141b3f" metalness={0.5} roughness={0.38} clearcoat={0.4} />
-      </RoundedBox>
-      <mesh position={[0, 0, 0.037]}>
-        <planeGeometry args={[width - 0.1, 0.28]} />
+      <mesh position={[0, 0, -0.27]} material={M.shellDeep}>
+        <boxGeometry args={[width - 0.1, h - 0.06, 0.5]} />
+      </mesh>
+      <mesh position={[0, 0, -0.012]} material={led} userData={{ noShadow: true }}>
+        <planeGeometry args={[width + 0.022, h + 0.022]} />
+      </mesh>
+      <RoundedBox args={[width, h, 0.06]} radius={0.022} smoothness={3} material={M.shellDeep} />
+      <mesh position={[-width * 0.14, 0, 0.032]}>
+        <planeGeometry args={[width * 0.62, h * 0.62]} />
         <meshBasicMaterial map={map} toneMapped={false} />
       </mesh>
-      <RoundedBox args={[0.42, 0.05, 0.05]} radius={0.02} smoothness={3} position={[width * 0.22, 0, 0.07]}>
-        <meshPhysicalMaterial {...aluminium} />
-      </RoundedBox>
-      <mesh position={[width / 2 - 0.16, 0, 0.04]}>
-        <sphereGeometry args={[0.03, 16, 16]} />
-        <meshStandardMaterial ref={ledRef} color="#0b1230" emissive="#22d3ee" emissiveIntensity={0.05} toneMapped={false} />
+      <group position={[width * 0.3, 0, 0.03]}>
+        {[-0.17, 0.17].map((x) => (
+          <mesh key={x} position={[x, 0, 0.025]} rotation-x={Math.PI / 2} material={M.trim}>
+            <cylinderGeometry args={[0.014, 0.014, 0.05, 10]} />
+          </mesh>
+        ))}
+        <RoundedBox args={[0.42, 0.036, 0.036]} radius={0.016} smoothness={3} position={[0, 0, 0.05]} material={M.trim} />
+      </group>
+      <mesh position={[width / 2 - 0.12, 0, 0.034]} material={led}>
+        <circleGeometry args={[0.024, 20]} />
       </mesh>
+      {glowRef && <Glow color={PALETTE.cyan} size={0.42} opacity={0} position={[width / 2 - 0.12, 0, 0.07]} matRef={glowRef} />}
     </group>
   )
 }
