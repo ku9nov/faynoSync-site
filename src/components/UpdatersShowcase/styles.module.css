@@ -1,20 +1,5 @@
 .section {
-  padding: 5rem 1rem 5.5rem;
-  position: relative;
   overflow: hidden;
-}
-
-.heading {
-  margin-bottom: 1rem;
-}
-
-.subtitle {
-  max-width: 40rem;
-  margin: 0 auto 3rem;
-  text-align: center;
-  color: rgba(226, 232, 240, 0.75);
-  font-size: 1.125rem;
-  line-height: 1.6;
 }
 
 .stage {
@@ -53,16 +38,16 @@
 .cardInner {
   position: relative;
   height: 100%;
-  border-radius: 22px;
+  border-radius: var(--home-card-radius);
   padding: 2rem 1.75rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  background: rgba(17, 24, 39, 0.55);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--home-card-bg);
+  backdrop-filter: var(--home-card-blur);
+  -webkit-backdrop-filter: var(--home-card-blur);
+  border: 1px solid var(--home-card-border);
   overflow: hidden;
   isolation: isolate;
 }
@@ -72,7 +57,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 22px;
+  border-radius: var(--home-card-radius);
   padding: 1.5px;
   background: linear-gradient(135deg, var(--accent), transparent 45%, transparent 60%, var(--accent-2));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -134,14 +119,14 @@
 }
 
 .name {
-  color: #fff;
+  color: var(--home-heading);
   font-size: 1.5rem;
   font-weight: 700;
   margin: 0.2rem 0 0;
 }
 
 .tagline {
-  color: rgba(226, 232, 240, 0.8);
+  color: var(--home-muted);
   font-size: 0.95rem;
   line-height: 1.5;
   margin: 0;
@@ -182,8 +167,8 @@
   justify-content: center;
   border-radius: 50%;
   color: #fff;
-  background: rgba(17, 24, 39, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--home-card-bg);
+  border: 1px solid var(--home-card-border);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
@@ -191,8 +176,8 @@
 }
 
 .nav:hover {
-  background: rgba(139, 92, 246, 0.35);
-  border-color: rgba(139, 92, 246, 0.6);
+  background: var(--home-card-bg-hover);
+  border-color: var(--home-card-border-hover);
   transform: translateY(-50%) scale(1.08);
 }
 

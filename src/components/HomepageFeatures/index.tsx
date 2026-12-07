@@ -2,72 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import Link from '@docusaurus/Link'
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext'
 import Layout from '@theme/Layout'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, Cloud, Hash, Zap, Globe, Rocket, Wrench, Laptop, Globe2, Smartphone, Shield, Zap as Lightning, Users, BarChart2, GitMerge, RefreshCw, Star, Download, Upload, Settings, Database, Lock, Clock, TrendingUp, Package, Key, ShieldCheck, Cpu, AlertTriangle } from 'lucide-react'
-import { SiJenkins, SiGithubactions, SiGitlab, SiDocker, SiLinux, SiApple, SiElectron, SiArm } from 'react-icons/si'
-import { FaWindows } from 'react-icons/fa'
+import { ArrowRight, Cloud, Hash, Zap, Globe, Rocket, Laptop, Globe2, Smartphone, Shield, Zap as Lightning, Users, BarChart2, GitMerge, RefreshCw, Star, Download, Upload, Settings, Database, Lock, Clock, Key, AlertTriangle } from 'lucide-react'
 import AnimatedBanner from '../AnimatedBanner';
 import UpdatersShowcase from '../UpdatersShowcase';
 import UseCaseCard from '../UseCaseCard';
 import KeyFeaturesBento from '../KeyFeaturesBento';
-
-// Hook for scroll-triggered animations
-const useScrollAnimation = () => {
-  const [visibleSections, setVisibleSections] = useState<Set<string>>(new Set<string>());
-  const [visibleCards, setVisibleCards] = useState<Set<string>>(new Set<string>());
-  
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cardRevealTimers: number[] = [];
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting && entry.target.id) {
-            setVisibleSections((prev) => {
-              if (prev.has(entry.target.id)) {
-                return prev;
-              }
-
-              return new Set(prev).add(entry.target.id);
-            });
-            
-            if (entry.target.id === 'features') {
-              const revealFeatures = () => {
-                setVisibleCards((prev) => {
-                  if (prev.has('features-cards')) {
-                    return prev;
-                  }
-
-                  return new Set(prev).add('features-cards');
-                });
-              };
-
-              if (prefersReducedMotion) {
-                revealFeatures();
-              } else {
-                cardRevealTimers.push(window.setTimeout(revealFeatures, 360));
-              }
-            }
-
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.18, rootMargin: '0px 0px -80px 0px' }
-    );
-
-    const sections = document.querySelectorAll('[data-scroll-section]');
-    sections.forEach((section) => observer.observe(section));
-
-    return () => {
-      cardRevealTimers.forEach((timer) => window.clearTimeout(timer));
-      observer.disconnect();
-    };
-  }, []);
-
-  return { visibleSections, visibleCards };
-};
+import ReleaseFlow from '../ReleaseFlow';
+import SectionHeader from '../SectionHeader';
 
 // Floating particles component
 const FloatingParticles = () => {
@@ -116,7 +57,7 @@ const FloatingParticles = () => {
       pulse: number;
     }> = [];
 
-    const colors = ['#8B5CF6', '#06B6D4', '#10B981', '#F59E0B', '#EF4444'];
+    const colors = ['#8b93ff', '#a5b4fc', '#c7d2fe', '#6366f1'];
 
     for (let i = 0; i < 64; i++) {
       particles.push({
@@ -202,359 +143,62 @@ const GeometricShapes = () => {
   );
 };
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
-
-const buildSparklinePath = (values: number[], width = 220, height = 72) => {
-  if (!values.length) return ''
-
-  const max = Math.max(...values)
-  const min = Math.min(...values)
-  const range = max - min || 1
+const buildLinePath = (values: readonly number[], max: number, width = 300, height = 84) => {
   const step = width / Math.max(values.length - 1, 1)
-
   return values
-    .map((value, index) => {
-      const x = index * step
-      const y = height - ((value - min) / range) * height
-      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
-    })
+    .map((value, index) => `${index === 0 ? 'M' : 'L'} ${(index * step).toFixed(1)} ${(height - (value / max) * height).toFixed(1)}`)
     .join(' ')
 }
 
-const releaseStages = ['build', 'upload', 'test', 'publish', 'clients'] as const
-type ReleaseStage = (typeof releaseStages)[number]
-const releaseStageLabels: Record<ReleaseStage, string> = {
-  build: 'Build',
-  upload: 'Upload',
-  test: 'Test',
-  publish: 'Publish',
-  clients: 'Clients',
-}
-
-const releaseStageMeta: Record<ReleaseStage, { title: string; detail: string }> = {
-  build: {
-    title: 'Build artifacts',
-    detail: 'CI/CD compiles and signs release bundles.',
+// Illustrative mock values shaped like the /telemetry response; not benchmarks.
+const telemetryMock = {
+  summary: { totalRequests: 20943, uniqueClients: 1364, latest: 560, outdated: 804 },
+  daily: {
+    days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    uniqueClients: [1012, 1064, 1098, 1121, 1150, 1176, 1203],
+    latest: [88, 162, 239, 316, 398, 471, 538],
   },
-  upload: {
-    title: 'Upload package',
-    detail: 'Signed archive streams to FaynoSync.',
-  },
-  test: {
-    title: 'Validate release',
-    detail: 'Quality gates verify readiness and integrity.',
-  },
-  publish: {
-    title: 'Publish rollout',
-    detail: 'Approved release becomes trusted for delivery.',
-  },
-  clients: {
-    title: 'Distribute clients',
-    detail: 'One release propagates across all endpoints.',
-  },
-}
+  versions: [
+    { version: '1.4.0', clients: 560, tone: 'latest' },
+    { version: '1.3.2', clients: 610, tone: 'neutral' },
+    { version: 'older', clients: 194, tone: 'outdated' },
+  ],
+  rollout: { version: '1.4.0', target: 50 },
+  splits: [
+    { label: 'Platform', parts: [{ name: 'darwin', clients: 612 }, { name: 'windows', clients: 498 }, { name: 'linux', clients: 254 }] },
+    { label: 'Arch', parts: [{ name: 'arm64', clients: 731 }, { name: 'amd64', clients: 633 }] },
+    { label: 'Channel', parts: [{ name: 'stable', clients: 1064 }, { name: 'beta', clients: 232 }, { name: 'nightly', clients: 68 }] },
+  ],
+} as const
 
-const HeroUpdateFlow = () => {
-  const [activeStageIndex, setActiveStageIndex] = useState(0)
-  const reduceMotion = useReducedMotion()
-  const activeStage = releaseStages[activeStageIndex]
+const DashboardMockup = () => {
+  const { summary, daily, versions, rollout, splits } = telemetryMock
+  const count = (value: number) => value.toLocaleString('en-US')
+  const pct = (part: number, whole: number) => Math.round((part / whole) * 100)
 
-  useEffect(() => {
-    const stageDurations = [5200, 4800, 5000, 4600, 5600]
-    const timeoutId = window.setTimeout(
-      () => setActiveStageIndex((prev) => (prev + 1) % releaseStages.length),
-      reduceMotion ? 6200 : stageDurations[activeStageIndex]
-    )
+  const chartMax = 1300
+  const uniquePath = buildLinePath(daily.uniqueClients, chartMax)
+  const latestPath = buildLinePath(daily.latest, chartMax)
 
-    return () => window.clearTimeout(timeoutId)
-  }, [activeStageIndex, reduceMotion])
+  const rolloutVersion = versions[0].clients
+  const rolloutPool = versions[0].clients + versions[1].clients
+  const adoption = pct(rolloutVersion, rolloutPool)
 
-  const sceneTransition = reduceMotion
-    ? { duration: 0.35, ease: 'easeOut' as const }
-    : { type: 'spring' as const, stiffness: 120, damping: 22, mass: 0.95 }
+  const stats = [
+    { label: 'Total requests', value: summary.totalRequests },
+    { label: 'Unique clients', value: summary.uniqueClients },
+    { label: 'On latest version', value: summary.latest, tone: 'latest' },
+    { label: 'Outdated', value: summary.outdated, tone: 'outdated' },
+  ]
 
   return (
-    <div className="premium-hero-update-flow fade-in-up" style={{ animationDelay: '0.2s' }}>
-      <div className="premium-hero-grid">
-        <div className="premium-hero-intro">
-          <div className="premium-copy-badge">Live release orchestration</div>
-          <h2>From CI build to every client endpoint.</h2>
-          <p>
-            faynoSync visualizes and controls the software distribution lifecycle in one reliable pipeline.
-            Ship signed builds, validate quality gates, and roll out safely across platforms.
-          </p>
-          <div className="premium-copy-points" aria-label="faynoSync core capabilities">
-            <span><Wrench size={14} /> CI/CD aware delivery</span>
-            <span><Shield size={14} /> Verified update flow</span>
-            <span><Globe size={14} /> Multi-platform fan-out</span>
-          </div>
-        </div>
-
-        <div className="premium-hero-visual">
-          <div className="hero-release-board">
-            <div className="release-stage-row" aria-label="Release pipeline animation">
-              {releaseStages.map((stage) => {
-                const isActive = activeStage === stage
-
-                return (
-                  <button
-                    key={stage}
-                    type="button"
-                    className={`release-stage ${isActive ? 'active' : ''}`}
-                    onClick={() => setActiveStageIndex(releaseStages.indexOf(stage))}
-                    aria-pressed={isActive}
-                  >
-                    <span className="stage-title">{releaseStageLabels[stage]}</span>
-                    <span className="stage-meta">{releaseStageMeta[stage].title}</span>
-                    {isActive && (
-                      <motion.span
-                        className="stage-progress-line"
-                        layoutId="active-stage-progress"
-                        transition={sceneTransition}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className={`hero-topology stage-view-${activeStage}`}>
-            <div className="hero-topology-noise" aria-hidden="true" />
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeStage}
-                className={`topology-scene scene-${activeStage}`}
-                initial={{ opacity: 0, filter: 'blur(9px)', y: reduceMotion ? 0 : 10 }}
-                animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-                exit={{ opacity: 0, filter: 'blur(7px)', y: reduceMotion ? 0 : -8 }}
-                transition={sceneTransition}
-              >
-                {activeStage === 'build' && (
-                  <div className="premium-scene-build" aria-label="Build stage in CI/CD">
-                    <svg viewBox="0 0 700 450" className="premium-scene-svg" role="img" aria-label="Build pipeline topology">
-                      <path className="premium-wire" d="M104 102 L350 157" />
-                      <path className="premium-wire" d="M104 157 H350" />
-                      <path className="premium-wire" d="M104 212 L350 157" />
-                      <path className="premium-wire premium-wire-active" d="M350 157 H590" />
-                    </svg>
-                    <div className="premium-ci-stack" aria-hidden="true">
-                      <div className="premium-ci-chip"><SiJenkins style={{ color: '#D24939' }} /><span>Jenkins</span></div>
-                      <div className="premium-ci-chip"><SiGithubactions style={{ color: '#2088FF' }} /><span>GitHub Actions</span></div>
-                      <div className="premium-ci-chip"><SiGitlab style={{ color: '#FC6D26' }} /><span>GitLab CI</span></div>
-                    </div>
-                    <div className="premium-node node-build-compile">
-                      <SiDocker style={{ color: '#2496ED' }} size={19} />
-                      <span>Compile</span>
-                    </div>
-                    <div className="premium-node node-build-artifact">
-                      <Package size={19} />
-                      <span>Artifact</span>
-                    </div>
-                    <div className="premium-build-terminal" aria-hidden="true">
-                      <div className="term-line"><span className="term-prompt">$</span> go build -o app ./...</div>
-                      <div className="term-line term-line-2"><span className="term-ok">✓</span> compiled 142 packages</div>
-                      <div className="term-line term-line-3"><span className="term-prompt">$</span> packaging app-release.zip</div>
-                      <div className="premium-build-progress"><i /></div>
-                    </div>
-                  </div>
-                )}
-
-                {activeStage === 'upload' && (
-                  <div className="premium-scene-upload" aria-label="Upload stage to FaynoSync server">
-                    <svg viewBox="0 0 700 450" className="premium-scene-svg" role="img" aria-label="Upload topology">
-                      <path className="premium-wire premium-wire-active" d="M350 176 V250" />
-                    </svg>
-                    <div className="premium-cli-window" aria-hidden="true">
-                      <div className="cli-titlebar"><span /><span /><span /><em>faynosync-cli</em></div>
-                      <div className="cli-body">
-                        <div className="cli-row"><span className="term-prompt">$</span> faynosync-cli upload \</div>
-                        <div className="cli-row cli-arg">--app ExampleApp \</div>
-                        <div className="cli-row cli-arg">--file ./release/app-release.zip \</div>
-                        <div className="cli-row cli-arg">--version 1.4.2.17 \</div>
-                        <div className="cli-row cli-arg">--channel stable --publish \</div>
-                        <div className="cli-row cli-arg">--platform darwin --arch arm64</div>
-                      </div>
-                    </div>
-                    <div className="premium-upload-stream" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                    </div>
-                    <div className="premium-server-card" aria-hidden="true">
-                      <div className="server-card-head">
-                        <img src="/img/logo-96.png" alt="" width="26" height="26" />
-                        <span>FaynoSync Server</span>
-                      </div>
-                      <div className="server-card-body">
-                        <div className="server-card-cols">
-                          <div className="server-row"><Cloud size={13} /> S3 object storage</div>
-                          <div className="server-row"><Database size={13} /> Metadata registry</div>
-                        </div>
-                        <div className="server-progress">
-                          <div className="upload-progress-track"><i /></div>
-                          <span className="server-status"><span className="server-live-dot" /> Receiving app-release.zip…</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeStage === 'test' && (
-                  <div className="premium-scene-test" aria-label="Testing stage with validation nodes">
-                    <svg viewBox="0 0 700 450" className="premium-scene-svg" role="img" aria-label="Testing topology">
-                      <path className="premium-wire" d="M350 116 V188" />
-                    </svg>
-                    <div className="premium-node node-test-hub">
-                      <Shield size={15} />
-                      <span>QA Control</span>
-                    </div>
-                    <div className="premium-check-list" aria-hidden="true">
-                      <div className="check-row">
-                        <span className="check-status"><span className="check-spin" /><span className="check-done">✓</span></span>
-                        <TrendingUp size={13} /> API integration checks
-                      </div>
-                      <div className="check-row">
-                        <span className="check-status"><span className="check-spin" /><span className="check-done">✓</span></span>
-                        <Zap size={13} /> Smoke &amp; regression tests
-                      </div>
-                      <div className="check-row">
-                        <span className="check-status"><span className="check-spin" /><span className="check-done">✓</span></span>
-                        <Lock size={13} /> Signature verification
-                      </div>
-                      <div className="check-row">
-                        <span className="check-status"><span className="check-spin" /><span className="check-done">✓</span></span>
-                        <Cpu size={13} /> Multi-arch build matrix
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeStage === 'publish' && (
-                  <div className="premium-scene-publish" aria-label="Publish approved release">
-                    <svg viewBox="0 0 700 450" className="premium-scene-svg" role="img" aria-label="Publish topology">
-                      <path className="premium-wire" d="M123 188 H350" />
-                      <path className="premium-wire premium-wire-active" d="M350 188 H582" />
-                    </svg>
-                    <div className="premium-node node-publish-release">
-                      <Package size={16} />
-                      <span>Release candidate</span>
-                    </div>
-                    <div className="premium-sign-core" aria-hidden="true">
-                      <span className="sign-ring" />
-                      <span className="sign-ring sign-ring-2" />
-                      <span className="sign-key"><Key size={18} /></span>
-                      <span className="sign-badge"><ShieldCheck size={13} /> signed</span>
-                    </div>
-                    <div className="premium-node node-publish-server">
-                      <Database size={16} />
-                      <span>Trusted registry</span>
-                    </div>
-                    <div className="premium-publish-status" aria-hidden="true">
-                      <Lock size={12} /> Signed &amp; published
-                    </div>
-                  </div>
-                )}
-
-                {activeStage === 'clients' && (
-                  <div className="premium-scene-clients" aria-label="Distribution from server to clients">
-                    <svg viewBox="0 0 700 450" className="premium-scene-svg" role="img" aria-label="Client distribution topology">
-                      <path className="premium-wire" d="M350 224 L201 73" />
-                      <path className="premium-wire" d="M350 224 L499 73" />
-                      <path className="premium-wire" d="M350 224 L201 379" />
-                      <path className="premium-wire" d="M350 224 L499 379" />
-                      <path className="premium-wire" d="M350 224 L93 224" />
-                      <path className="premium-wire" d="M350 224 L607 224" />
-                    </svg>
-                    <div className="premium-node node-clients-core">
-                      <Cloud size={16} />
-                      <span>FaynoSync Server</span>
-                    </div>
-                    <div className="premium-node node-client linux"><SiLinux style={{ color: '#FCC624' }} size={18} /><span>Linux</span><em>x64</em></div>
-                    <div className="premium-node node-client windows"><FaWindows style={{ color: '#0078D4' }} size={18} /><span>Windows</span><em>x64</em></div>
-                    <div className="premium-node node-client mac"><SiApple size={18} /><span>macOS</span><em>arm64</em></div>
-                    <div className="premium-node node-client arm"><SiArm style={{ color: '#A2AAAD' }} size={18} /><span>Mobile</span><em>arm64</em></div>
-                    <div className="premium-node node-client electron"><SiElectron style={{ color: '#9FEAF9' }} size={18} /><span>Electron</span><em>universal</em></div>
-                    <div className="premium-node node-client edge"><Globe2 size={17} /><span>Edge CDN</span><em>S3</em></div>
-                    <div className="premium-fanout-packets" aria-hidden="true">
-                      <span className="packet-1" />
-                      <span className="packet-2" />
-                      <span className="packet-3" />
-                      <span className="packet-4" />
-                      <span className="packet-5" />
-                      <span className="packet-6" />
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            </AnimatePresence>
-
-            <div className="hero-stage-caption">
-              Active stage: <strong>{releaseStageLabels[activeStage]}</strong>
-            </div>
-            <p className="premium-stage-detail">{releaseStageMeta[activeStage].detail}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Dashboard mockup component
-const DashboardMockup = ({ isBooting }: { isBooting: boolean }) => {
-  const [requestsSeries, setRequestsSeries] = useState([1820, 1960, 2075, 2140, 2215, 2280, 2350, 2410])
-  const [outdatedSeries, setOutdatedSeries] = useState([102, 97, 92, 88, 84, 80, 77, 72])
-  const [versionUsage, setVersionUsage] = useState([72, 18, 10])
-  const [channelDistribution, setChannelDistribution] = useState([68, 24, 8])
-  const [outdatedClients, setOutdatedClients] = useState(72)
-  const [latestVersionUsers, setLatestVersionUsers] = useState(2837)
-  const [totalRequests, setTotalRequests] = useState(20943)
-  const [uniqueClients, setUniqueClients] = useState(1364)
-
-  useEffect(() => {
-    const updateInterval = window.setInterval(() => {
-      setTotalRequests((prev) => prev + 18 + Math.floor(Math.random() * 11))
-      setUniqueClients((prev) => prev + (Math.random() > 0.6 ? 1 : 0))
-      setLatestVersionUsers((prev) => prev + (Math.random() > 0.55 ? 1 : 0))
-      setOutdatedClients((prev) => clamp(prev + (Math.random() > 0.7 ? 1 : -1), 58, 86))
-
-      setRequestsSeries((prev) => [...prev.slice(1), prev[prev.length - 1] + 18 + Math.floor(Math.random() * 9)])
-      setOutdatedSeries((prev) => [...prev.slice(1), clamp(prev[prev.length - 1] + (Math.random() > 0.6 ? -1 : 0), 58, 84)])
-      setVersionUsage((prev) => {
-        const next = [
-          clamp(prev[0] + (Math.random() > 0.5 ? 1 : 0), 68, 78),
-          clamp(prev[1] + (Math.random() > 0.7 ? 1 : -1), 14, 23),
-          0,
-        ]
-        next[2] = 100 - next[0] - next[1]
-        return next
-      })
-      setChannelDistribution((prev) => {
-        const stable = clamp(prev[0] + (Math.random() > 0.55 ? 1 : -1), 64, 72)
-        const beta = clamp(prev[1] + (Math.random() > 0.55 ? -1 : 1), 20, 27)
-        return [stable, beta, 100 - stable - beta]
-      })
-    }, 2600)
-
-    return () => window.clearInterval(updateInterval)
-  }, [])
-
-  const requestTrend = requestsSeries[requestsSeries.length - 1] - requestsSeries[0]
-  const outdatedTrend = outdatedSeries[outdatedSeries.length - 1] - outdatedSeries[0]
-
-  const requestsPath = buildSparklinePath(requestsSeries)
-  const outdatedPath = buildSparklinePath(outdatedSeries)
-  const channelGradient = `conic-gradient(#34D399 0 ${channelDistribution[0]}%, #60A5FA ${channelDistribution[0]}% ${channelDistribution[0] + channelDistribution[1]}%, #F59E0B ${channelDistribution[0] + channelDistribution[1]}% 100%)`
-
-  return (
-    <div className={`dashboard-mockup ${isBooting ? 'booting' : ''}`}>
+    <div className="dashboard-mockup">
       <div className="mockup-window">
         <div className="mockup-header">
-          <div className="mockup-dots">
-            <div className="dot red"></div>
-            <div className="dot yellow"></div>
-            <div className="dot green"></div>
+          <div className="mockup-dots" aria-hidden="true">
+            <div className="dot" />
+            <div className="dot" />
+            <div className="dot" />
           </div>
           <div className="mockup-title">FaynoSync Telemetry</div>
           <div className="mockup-live-pill">
@@ -582,97 +226,92 @@ const DashboardMockup = ({ isBooting }: { isBooting: boolean }) => {
             </div>
           </div>
           <div className="mockup-main">
-            <div className="stats-grid telemetry-grid">
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Total Requests</div>
-                <div className="stat-number animated-counter">{totalRequests.toLocaleString()}</div>
+            <div className="telemetry-grid">
+              {stats.map((stat) => (
+                <div className="stat-card" key={stat.label}>
+                  <div className="stat-label">
+                    {stat.tone && <i className={`stat-dot ${stat.tone}`} />}
+                    {stat.label}
+                  </div>
+                  <div className="stat-number">{count(stat.value)}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="chart-container">
+              <div className="chart-head">
+                <span className="chart-title">Daily clients</span>
+                <span className="chart-legend">
+                  <span className="legend-item"><i className="legend-swatch unique" />Unique</span>
+                  <span className="legend-item"><i className="legend-swatch latest" />On latest</span>
+                </span>
               </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Unique Clients</div>
-                <div className="stat-number animated-counter">{uniqueClients.toLocaleString()}</div>
-              </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Latest Version Users</div>
-                <div className="stat-number animated-counter">{latestVersionUsers.toLocaleString()}</div>
-              </div>
-              <div className="stat-card telemetry-card">
-                <div className="stat-label">Outdated Clients</div>
-                <div className="stat-number animated-counter">{outdatedClients}</div>
+              <svg viewBox="0 0 300 84" className="trend-chart" role="img" aria-label="Daily unique clients and clients on the latest version, last 7 days">
+                <line x1="0" y1="83.5" x2="300" y2="83.5" className="trend-baseline" />
+                <path d={uniquePath} pathLength={1} className="trend-line unique" />
+                <path d={latestPath} pathLength={1} className="trend-line latest" />
+              </svg>
+              <div className="trend-axis" aria-hidden="true">
+                {daily.days.map((day) => <span key={day}>{day}</span>)}
               </div>
             </div>
 
             <div className="telemetry-charts-grid">
               <div className="chart-container">
-                <div className="chart-title">Total Requests Trend</div>
-                <svg viewBox="0 0 220 72" className="sparkline-chart" role="img" aria-label="Total Requests Trend">
-                  <path d={requestsPath} className="sparkline-path requests-path" />
-                </svg>
-                <div className="sparkline-footer">
-                  <span className="sparkline-value">{requestsSeries[requestsSeries.length - 1].toLocaleString()}</span>
-                  <span className={`sparkline-trend ${requestTrend >= 0 ? 'positive' : 'negative'}`}>
-                    {requestTrend >= 0 ? '+' : ''}
-                    {requestTrend}
+                <div className="chart-title">Version usage</div>
+                <div className="usage-rows">
+                  {versions.map((v) => (
+                    <div className="usage-row" key={v.version}>
+                      <span className="usage-label">{v.version}</span>
+                      <span className="usage-track">
+                        <span className={`usage-fill ${v.tone}`} style={{ transform: `scaleX(${v.clients / summary.uniqueClients})` }} />
+                      </span>
+                      <span className="usage-value">{pct(v.clients, summary.uniqueClients)}%</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="rollout-row">
+                  <div className="rollout-meta">
+                    <span>Rollout {rollout.version}</span>
+                    <span><strong>{adoption}%</strong> / {rollout.target}% target</span>
+                  </div>
+                  <span className="usage-track rollout-track">
+                    <span className="usage-fill latest" style={{ transform: `scaleX(${adoption / 100})` }} />
+                    <i className="rollout-target" style={{ left: `${rollout.target}%` }} />
                   </span>
                 </div>
               </div>
 
               <div className="chart-container">
-                <div className="chart-title">Outdated Clients Trend</div>
-                <svg viewBox="0 0 220 72" className="sparkline-chart" role="img" aria-label="Outdated Clients Trend">
-                  <path d={outdatedPath} className="sparkline-path outdated-path" />
-                </svg>
-                <div className="sparkline-footer">
-                  <span className="sparkline-value">{outdatedSeries[outdatedSeries.length - 1]} devices</span>
-                  <span className={`sparkline-trend ${outdatedTrend <= 0 ? 'positive' : 'negative'}`}>
-                    {outdatedTrend > 0 ? '+' : ''}
-                    {outdatedTrend}
-                  </span>
-                </div>
-              </div>
-
-              <div className="chart-container">
-                <div className="chart-title">Version Usage</div>
-                <div className="usage-bars">
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill latest" style={{ height: `${versionUsage[0]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">0.57.x</div>
-                  </div>
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill previous" style={{ height: `${versionUsage[1]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">0.56.x</div>
-                  </div>
-                  <div className="usage-bar-item">
-                    <div className="usage-bar-track">
-                      <div className="usage-bar-fill legacy" style={{ height: `${versionUsage[2]}%` }} />
-                    </div>
-                    <div className="usage-bar-label">legacy</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="chart-container">
-                <div className="chart-title">Channel Distribution</div>
-                <div className="pie-chart-wrap">
-                  <div className="pie-chart" style={{ background: channelGradient }} />
-                  <div className="pie-legend">
-                    <span className="legend-item"><i className="legend-dot stable" />Stable {channelDistribution[0]}%</span>
-                    <span className="legend-item"><i className="legend-dot beta" />Beta {channelDistribution[1]}%</span>
-                    <span className="legend-item"><i className="legend-dot canary" />Canary {channelDistribution[2]}%</span>
-                  </div>
+                <div className="chart-title">Fleet split</div>
+                <div className="split-rows">
+                  {splits.map((split) => {
+                    const total = split.parts.reduce((sum, part) => sum + part.clients, 0)
+                    return (
+                      <div className="split-row" key={split.label}>
+                        <span className="split-label">{split.label}</span>
+                        <span className="split-bar">
+                          {split.parts.map((part, i) => (
+                            <span key={part.name} className={`split-seg seg-${i}`} style={{ flexGrow: part.clients }} />
+                          ))}
+                        </span>
+                        <span className="split-legend">
+                          {split.parts.map((part, i) => (
+                            <span key={part.name}><i className={`split-key seg-${i}`} />{part.name} {pct(part.clients, total)}%</span>
+                          ))}
+                        </span>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             </div>
-
           </div>
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
 // Shared card color palette for features and platforms
 const featureColors = [
@@ -689,30 +328,31 @@ const features = [
   {
     icon: <Cloud className="h-8 w-8" />,
     title: 'Unified Registry & Staged Rollouts',
+    doc: { to: '/docs/rollout', label: 'Staged rollout docs' },
     description: 'A centralized registry for every application type — versions, channels, and platforms stay consistent in one place. The same registry powers staged (canary) rollouts: release each version to a controlled percentage of your fleet with deterministic, sticky bucketing, then ramp to 100% once it looks healthy.',
-    color: featureColors[0],
   },
   {
     icon: <Shield className="h-8 w-8" />,
     title: 'Security',
+    doc: { to: '/docs/api/tuf/tuf-introduction', label: 'TUF docs' },
     description: 'Keep your S3 buckets and applications private — downloads are only accessible through authenticated access or verified with The Update Framework (TUF).',
-    color: featureColors[1],
   },
   {
     icon: <Rocket className="h-8 w-8" />,
     title: 'Application Management',
+    doc: { to: '/docs/api/apps/app-introduction', label: 'App management docs' },
     description: 'Publish, modify, and update your applications with ease. Manage the full lifecycle and track rollout health with aggregated client failure reports.',
-    color: featureColors[3],
   },
   {
     icon: <Users className="h-8 w-8" />,
     title: 'Team Management',
+    doc: { to: '/docs/team_based_auth', label: 'Team access docs' },
     description: 'Create and manage team users with granular permissions. Control access to applications and resources with fine-grained authorization.',
-    color: featureColors[4],
   },
   {
     icon: <Zap className="h-8 w-8" />,
     title: 'Performance Mode and Edge Support',
+    doc: { to: '/docs/performance', label: 'Performance mode docs' },
     description: (
       <>
         Reduce origin load with Redis caching and SDK-driven{' '}
@@ -720,31 +360,30 @@ const features = [
         —edge-first update checks from S3-backed manifests, plus an optimized telemetry beacon path at scale.
       </>
     ),
-    color: featureColors[5],
   },
   {
     icon: <BarChart2 className="h-8 w-8" />,
     title: 'Telemetry System',
+    doc: { to: '/docs/telemetry', label: 'Telemetry docs' },
     description: 'Gain valuable insights with detailed analytics about your application\'s usage, version distribution, and user base across platforms.',
-    color: featureColors[6],
   },
   {
     icon: <GitMerge className="h-8 w-8" />,
     title: 'Required Intermediate Builds',
+    doc: { to: '/docs/intermediate_build', label: 'Intermediate build docs' },
     description: 'Enforce specific update paths for breaking changes and critical updates, ensuring safe and controlled application upgrades.',
-    color: featureColors[0],
   },
   {
     icon: <Globe className="h-8 w-8" />,
     title: 'Multi-Cloud Storage',
-    description: 'Seamless integration with AWS S3, MinIO, Digital Ocean Spaces, and GCP Cloud Storage for maximum flexibility and reliability.',
-    color: featureColors[3],
+    doc: { to: '/docs/getting-started/env-overview', label: 'Storage setup docs' },
+    description: 'Store builds in AWS S3 or any S3-compatible storage, DigitalOcean Spaces, or Google Cloud Storage.',
   },
   {
     icon: <AlertTriangle className="h-8 w-8" />,
     title: 'Crash & Failure Reports',
+    doc: { to: '/docs/api/reports/reports-introduction', label: 'Reports docs' },
     description: 'Collect crash, failed-update, and failed-install reports from clients, aggregated into deduplicated groups by version, channel, and platform — with open/resolved/muted triage status.',
-    color: featureColors[1],
   },
 ]
 
@@ -769,27 +408,27 @@ const platforms = [
 const useCases = [
   {
     title: 'Desktop Applications',
+    doc: { to: '/docs/updaters', label: 'Supported updaters' },
     description: 'Auto-updates for Electron, Tauri, Velopack, Sparkle and Squirrel apps on Windows, macOS and Linux.',
     icon: <Laptop className="h-8 w-8" />,
-    color: featureColors[1], // cyan
   },
   {
     title: 'Development Teams',
-    description: 'Streamline your development workflow with automated deployment pipelines and version management.',
+    doc: { to: '/docs/cli', label: 'CLI docs' },
+    description: 'Upload builds from CI with the faynoSync CLI, GitHub Action or Jenkins step, and give each teammate only the permissions they need.',
     icon: <Users className="h-8 w-8" />,
-    color: featureColors[2], // green
   },
   {
     title: 'Security-Sensitive Software',
+    doc: { to: '/docs/api/tuf/tuf-introduction', label: 'TUF docs' },
     description: 'TUF-signed update metadata, team-based access control and private apps for software where update integrity matters.',
     icon: <Shield className="h-8 w-8" />,
-    color: featureColors[0], // purple
   },
   {
     title: 'Self-Hosted Infrastructure',
+    doc: { to: '/docs/getting-started/production-deploy', label: 'Production deploy docs' },
     description: 'Run the update server on your own servers and S3-compatible storage. Your metadata, your signing keys, no vendor lock-in.',
     icon: <Cloud className="h-8 w-8" />,
-    color: featureColors[3], // yellow
   }
 ]
 
@@ -798,7 +437,6 @@ const formatStars = (count: number) =>
 
 export default function HomePage() {
   const { siteConfig } = useDocusaurusContext()
-  const { visibleSections } = useScrollAnimation()
   const [stars, setStars] = useState<number | null>(null)
 
   useEffect(() => {
@@ -816,7 +454,7 @@ export default function HomePage() {
 
   return (
     <Layout description="FaynoSync is a self-hosted auto-updater service for desktop and cross-platform apps: multi-cloud distribution, telemetry, and secure delivery you control.">
-      <div className="bg-gradient relative overflow-hidden">
+      <div className="home-page bg-gradient relative overflow-clip">
         {/* Animated Background Elements */}
         <FloatingParticles />
         <GeometricShapes />
@@ -856,103 +494,83 @@ export default function HomePage() {
               GitHub
             </a>
           </div>
-          <HeroUpdateFlow />
+          <ReleaseFlow />
         </section>
 
         {/* Updaters Showcase Carousel */}
         <UpdatersShowcase />
 
         {/* Introduction Section */}
-        <section 
-          className={`py-16 px-4 bg-white/5 scroll-reveal ${visibleSections.has('intro') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="intro"
-        >
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-              <span className="gradient-text">Why Choose FaynoSync?</span>
-            </h2>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              <div>
-                <h3 className="text-2xl font-semibold text-white mb-6">
-                  The Complete Auto-Updater Solution
-                </h3>
-                <p className="text-lg text-gray-200 mb-6">
-                  FaynoSync simplifies secure desktop app updates across platforms and cloud providers with one unified workflow.
-                </p>
-                <p className="text-lg text-gray-200 mb-6">
-                  Built for reliability and fast integration, it combines multi-cloud distribution, API-first automation, telemetry-driven insights, and performance-focused delivery.
-                </p>
-                <div className="space-y-4 mb-6">
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Star className="h-5 w-5 text-yellow-400 tech-icon" />
-                    <span className="text-white">Enterprise Ready</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Lock className="h-5 w-5 text-green-400 tech-icon" />
-                    <span className="text-white">Secure by Design</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Zap className="h-5 w-5 text-blue-400 tech-icon" />
-                    <span className="text-white">High Performance</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Download className="h-5 w-5 text-green-400 tech-icon" />
-                    <span className="text-white">Multi-cloud storage and deployment flexibility</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Upload className="h-5 w-5 text-blue-400 tech-icon" />
-                    <span className="text-white">RESTful API and docs for quick integration</span>
-                  </div>
-                  <div className="flex items-center gap-3 tech-feature-item">
-                    <Database className="h-5 w-5 text-purple-400 tech-icon" />
-                    <span className="text-white">Optimized caching and low-latency update delivery</span>
-                  </div>
-                </div>
-
-              </div>
-              <div className="space-y-6">
-                <div className="dashboard-mockup-container">
-                  <DashboardMockup isBooting={visibleSections.has('intro')} />
-                </div>
-              </div>
+        <section className="home-section" id="intro">
+          <div className="home-container home-split">
+            <div>
+              <SectionHeader
+                align="left"
+                title="Why Choose FaynoSync?"
+                subtitle="The complete auto-updater solution: secure desktop app updates across platforms and cloud providers, in one unified workflow."
+              />
+              <p className="home-copy">
+                Built for reliability and fast integration, it combines multi-cloud distribution, API-first automation, telemetry-driven insights, and performance-focused delivery.
+              </p>
+              <ul className="home-checklist">
+                <li><Star />Enterprise Ready</li>
+                <li><Lock />Secure by Design</li>
+                <li><Zap />High Performance</li>
+                <li><Download />Multi-cloud storage and deployment flexibility</li>
+                <li><Upload />RESTful API and docs for quick integration</li>
+                <li><Database />Optimized caching and low-latency update delivery</li>
+              </ul>
+            </div>
+            <div className="dashboard-mockup-container">
+              <DashboardMockup />
             </div>
           </div>
         </section>
 
-        {/* Enhanced Key Features Section */}
-        <section 
-          className={`py-16 px-4 relative scroll-reveal reveal-pattern-features ${visibleSections.has('features') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="features"
-        >
-          <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-            <span className="gradient-text">Key Features</span>
-          </h2>
-          <KeyFeaturesBento features={features} />
+        <section className="home-section" id="features">
+          <div className="home-container">
+            <SectionHeader
+              title="Key Features"
+              subtitle="Registry, staged rollouts, TUF signing, caching and telemetry in one self-hosted update server."
+            />
+            <KeyFeaturesBento features={features} />
+          </div>
         </section>
 
-        {/* Enhanced Use Cases Section */}
-        <section 
-          className={`py-16 px-4 bg-white/5 section-enhanced scroll-reveal reveal-pattern-usecases ${visibleSections.has('usecases') ? 'revealed' : ''}`}
-          data-scroll-section
-          id="usecases"
-        >
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-4xl font-bold text-center text-white mb-12 section-title-enhanced">
-              <span className="gradient-text">Perfect For</span>
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {useCases.map((useCase, idx) => (
+        <section className="home-section" id="usecases">
+          <div className="home-container">
+            <SectionHeader
+              title="Perfect For"
+              subtitle="Built for teams that ship desktop and cross-platform apps and want to run their own update infrastructure."
+            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {useCases.map((useCase) => (
                 <UseCaseCard
                   key={useCase.title}
                   title={useCase.title}
                   description={useCase.description}
                   icon={useCase.icon}
-                  color={useCase.color}
-                  index={idx}
+                  doc={useCase.doc}
                 />
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section home-closing" id="get-started">
+          <div className="home-container">
+            <SectionHeader
+              title="Run your own update server"
+              subtitle="Start the whole stack locally with Docker Compose, upload a build, publish it, and point your app's updater at it. No cloud account needed."
+            />
+            <div className="hero-cta-row">
+              <Link to="/docs/getting-started/local-deploy" className="enhanced-button button-primary hero-cta-primary">
+                Set up locally
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/docs/getting-started/production-deploy" className="enhanced-button hero-cta-secondary">
+                Deploy to production
+              </Link>
             </div>
           </div>
         </section>
