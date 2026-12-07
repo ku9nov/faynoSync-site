@@ -328,26 +328,31 @@ const features = [
   {
     icon: <Cloud className="h-8 w-8" />,
     title: 'Unified Registry & Staged Rollouts',
+    doc: { to: '/docs/rollout', label: 'Staged rollout docs' },
     description: 'A centralized registry for every application type — versions, channels, and platforms stay consistent in one place. The same registry powers staged (canary) rollouts: release each version to a controlled percentage of your fleet with deterministic, sticky bucketing, then ramp to 100% once it looks healthy.',
   },
   {
     icon: <Shield className="h-8 w-8" />,
     title: 'Security',
+    doc: { to: '/docs/api/tuf/tuf-introduction', label: 'TUF docs' },
     description: 'Keep your S3 buckets and applications private — downloads are only accessible through authenticated access or verified with The Update Framework (TUF).',
   },
   {
     icon: <Rocket className="h-8 w-8" />,
     title: 'Application Management',
+    doc: { to: '/docs/api/apps/app-introduction', label: 'App management docs' },
     description: 'Publish, modify, and update your applications with ease. Manage the full lifecycle and track rollout health with aggregated client failure reports.',
   },
   {
     icon: <Users className="h-8 w-8" />,
     title: 'Team Management',
+    doc: { to: '/docs/team_based_auth', label: 'Team access docs' },
     description: 'Create and manage team users with granular permissions. Control access to applications and resources with fine-grained authorization.',
   },
   {
     icon: <Zap className="h-8 w-8" />,
     title: 'Performance Mode and Edge Support',
+    doc: { to: '/docs/performance', label: 'Performance mode docs' },
     description: (
       <>
         Reduce origin load with Redis caching and SDK-driven{' '}
@@ -359,21 +364,25 @@ const features = [
   {
     icon: <BarChart2 className="h-8 w-8" />,
     title: 'Telemetry System',
+    doc: { to: '/docs/telemetry', label: 'Telemetry docs' },
     description: 'Gain valuable insights with detailed analytics about your application\'s usage, version distribution, and user base across platforms.',
   },
   {
     icon: <GitMerge className="h-8 w-8" />,
     title: 'Required Intermediate Builds',
+    doc: { to: '/docs/intermediate_build', label: 'Intermediate build docs' },
     description: 'Enforce specific update paths for breaking changes and critical updates, ensuring safe and controlled application upgrades.',
   },
   {
     icon: <Globe className="h-8 w-8" />,
     title: 'Multi-Cloud Storage',
-    description: 'Seamless integration with AWS S3, MinIO, Digital Ocean Spaces, and GCP Cloud Storage for maximum flexibility and reliability.',
+    doc: { to: '/docs/getting-started/env-overview', label: 'Storage setup docs' },
+    description: 'Store builds in AWS S3 or any S3-compatible storage, DigitalOcean Spaces, or Google Cloud Storage.',
   },
   {
     icon: <AlertTriangle className="h-8 w-8" />,
     title: 'Crash & Failure Reports',
+    doc: { to: '/docs/api/reports/reports-introduction', label: 'Reports docs' },
     description: 'Collect crash, failed-update, and failed-install reports from clients, aggregated into deduplicated groups by version, channel, and platform — with open/resolved/muted triage status.',
   },
 ]
@@ -399,21 +408,25 @@ const platforms = [
 const useCases = [
   {
     title: 'Desktop Applications',
+    doc: { to: '/docs/updaters', label: 'Supported updaters' },
     description: 'Auto-updates for Electron, Tauri, Velopack, Sparkle and Squirrel apps on Windows, macOS and Linux.',
     icon: <Laptop className="h-8 w-8" />,
   },
   {
     title: 'Development Teams',
-    description: 'Streamline your development workflow with automated deployment pipelines and version management.',
+    doc: { to: '/docs/cli', label: 'CLI docs' },
+    description: 'Upload builds from CI with the faynoSync CLI, GitHub Action or Jenkins step, and give each teammate only the permissions they need.',
     icon: <Users className="h-8 w-8" />,
   },
   {
     title: 'Security-Sensitive Software',
+    doc: { to: '/docs/api/tuf/tuf-introduction', label: 'TUF docs' },
     description: 'TUF-signed update metadata, team-based access control and private apps for software where update integrity matters.',
     icon: <Shield className="h-8 w-8" />,
   },
   {
     title: 'Self-Hosted Infrastructure',
+    doc: { to: '/docs/getting-started/production-deploy', label: 'Production deploy docs' },
     description: 'Run the update server on your own servers and S3-compatible storage. Your metadata, your signing keys, no vendor lock-in.',
     icon: <Cloud className="h-8 w-8" />,
   }
@@ -537,8 +550,27 @@ export default function HomePage() {
                   title={useCase.title}
                   description={useCase.description}
                   icon={useCase.icon}
+                  doc={useCase.doc}
                 />
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section home-closing" id="get-started">
+          <div className="home-container">
+            <SectionHeader
+              title="Run your own update server"
+              subtitle="Start the whole stack locally with Docker Compose, upload a build, publish it, and point your app's updater at it. No cloud account needed."
+            />
+            <div className="hero-cta-row">
+              <Link to="/docs/getting-started/local-deploy" className="enhanced-button button-primary hero-cta-primary">
+                Set up locally
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/docs/getting-started/production-deploy" className="enhanced-button hero-cta-secondary">
+                Deploy to production
+              </Link>
             </div>
           </div>
         </section>

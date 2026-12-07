@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import Link from '@docusaurus/Link'
 import SectionHeader from '../SectionHeader'
 import Board from './Board'
 import { DURATION } from './timing'
@@ -10,17 +11,40 @@ const STAGES = [
     label: 'Upload',
     line: (
       <>
-        Each pipeline runs <code>faynosync upload</code>. Only platform, arch and file change.
+        Each pipeline runs{' '}
+        <Link to="/docs/cli">
+          <code>faynosync upload</code>
+        </Link>
+        . Only platform, arch and file change.
       </>
     ),
   },
-  { label: 'Sign and test', line: <>QA tests the unpublished files, and TUF signs them so TUF clients can verify them.</> },
-  { label: 'Publish', line: <>Publish 1.4.2 to 20% of devices, then 50%. Devices already in stay in.</> },
+  {
+    label: 'Sign and test',
+    line: (
+      <>
+        QA tests the unpublished files, and <Link to="/docs/api/tuf/tuf-introduction">TUF signs them</Link> so TUF
+        clients can verify them.
+      </>
+    ),
+  },
+  {
+    label: 'Publish',
+    line: (
+      <>
+        Publish 1.4.2 to <Link to="/docs/rollout">20% of devices, then 50%</Link>. Devices already in stay in.
+      </>
+    ),
+  },
   {
     label: 'Deliver',
     line: (
       <>
-        Every device gets only its own file. At 100%, <code>/apps/latest</code> links new users to it.
+        Every device gets only its own file. At 100%,{' '}
+        <Link to="/docs/api/info/fetch-latest-build">
+          <code>/apps/latest</code>
+        </Link>{' '}
+        links new users to it.
       </>
     ),
   },
@@ -40,6 +64,7 @@ const usePrefersReducedMotion = () => {
 
 export default function ReleaseFlow() {
   const reduce = usePrefersReducedMotion()
+  const captionId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const stepRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [stage, setStage] = useState(0)
@@ -47,8 +72,8 @@ export default function ReleaseFlow() {
   const [auto, setAuto] = useState(true)
   const [started, setStarted] = useState(false)
   const [inView, setInView] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const [pageVisible, setPageVisible] = useState(true)
+  const [holding, setHolding] = useState(false)
 
   useEffect(() => {
     const node = rootRef.current
@@ -69,7 +94,7 @@ export default function ReleaseFlow() {
     }
   }, [])
 
-  const playing = auto && !reduce && started && inView && !hovered && pageVisible
+  const playing = auto && !reduce && started && inView && pageVisible && !holding
 
   const select = (index: number) => {
     setAuto(false)
@@ -93,45 +118,51 @@ export default function ReleaseFlow() {
 
   return (
     <div ref={rootRef} className={styles.section}>
-      <div className={styles.copy}>
-        <SectionHeader align="left" title="From CI build to every device." />
-        <ol className={styles.steps} aria-label="Release pipeline">
-          {STAGES.map((item, i) => (
-            <li key={item.label}>
-              <button
-                ref={(el) => {
-                  stepRefs.current[i] = el
-                }}
-                type="button"
-                className={styles.step}
-                aria-current={i === stage ? 'step' : undefined}
-                onClick={() => select(i)}
-                onKeyDown={onKeyDown}
-              >
-                <span className={styles.stepNum}>{i + 1}</span>
-                <span className={styles.stepText}>
-                  <span className={styles.stepLabel}>{item.label}</span>
-                  <span className={styles.stepLine}>{item.line}</span>
-                </span>
-                {i === stage && auto && !reduce && (
-                  <span
-                    key={run}
-                    className={styles.progress}
-                    style={{ animationDuration: `${DURATION[i]}ms`, animationPlayState: playing ? 'running' : 'paused' }}
-                    onAnimationEnd={next}
-                  />
-                )}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div
-        className={styles.visual}
-        onPointerEnter={(event) => event.pointerType === 'mouse' && setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
+      <SectionHeader title="From CI build to every device." />
+      <ol className={styles.steps} aria-label="Release pipeline">
+        {STAGES.map((item, i) => (
+          <li key={item.label}>
+            <button
+              ref={(el) => {
+                stepRefs.current[i] = el
+              }}
+              type="button"
+              className={styles.step}
+              aria-current={i === stage ? 'step' : undefined}
+              aria-describedby={`${captionId}-${i}`}
+              onClick={() => select(i)}
+              onKeyDown={onKeyDown}
+            >
+              <span className={styles.stepNum}>{i + 1}</span>
+              <span className={styles.stepLabel}>{item.label}</span>
+              {i === stage && auto && !reduce && (
+                <span
+                  key={run}
+                  className={styles.progress}
+                  style={{ animationDuration: `${DURATION[i]}ms`, animationPlayState: playing ? 'running' : 'paused' }}
+                  onAnimationEnd={next}
+                />
+              )}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className={styles.visual}>
         <Board stage={stage} run={run} active={started} reduce={reduce} />
+        <div
+          className={styles.captions}
+          onPointerOver={(event) => setHolding(!!(event.target as Element).closest('a'))}
+          onPointerLeave={() => setHolding(false)}
+          onFocus={() => setHolding(true)}
+          onBlur={() => setHolding(false)}
+        >
+          {STAGES.map((item, i) => (
+            <p key={item.label} id={`${captionId}-${i}`} className={styles.caption} data-on={i === stage}>
+              <span className={styles.captionLabel}>{item.label}. </span>
+              {item.line}
+            </p>
+          ))}
+        </div>
       </div>
     </div>
   )

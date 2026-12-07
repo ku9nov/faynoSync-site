@@ -2307,8 +2307,13 @@ body {
   font-weight: 600;
 }
 
+.hero-cta-primary:hover,
+.hero-cta-secondary:hover {
+  text-decoration: none;
+}
+
 .hero-cta-primary {
-  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  background: linear-gradient(135deg, #5b5ff2 0%, #4338ca 100%);
   color: #fff;
   box-shadow: 0 10px 30px rgba(99, 102, 241, 0.3);
 }
@@ -2339,12 +2344,6 @@ body {
   font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.4;
-}
-
-[data-theme='light'] .hero-cta-stars {
-  background: rgba(22, 163, 74, 0.14);
-  border-color: rgba(22, 163, 74, 0.45);
-  color: #15803d;
 }
 
 .gradient-text {
@@ -3194,10 +3193,20 @@ canvas {
   }
 }
 
+[data-theme='light'] .hero-cta-primary {
+  background: #fff;
+  color: #4338ca;
+  box-shadow: 0 10px 30px rgba(30, 27, 75, 0.25);
+}
+
 [data-theme='light'] .hero-cta-secondary {
-  background: rgba(255, 255, 255, 0.86);
-  border-color: rgba(196, 181, 253, 0.8);
-  color: rgba(88, 28, 135, 0.88);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+
+[data-theme='light'] .hero-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 @media (max-width: 768px) {
@@ -3217,6 +3226,10 @@ canvas {
     flex: 1 1 100%;
     justify-content: center;
     padding: 0.8rem 1.2rem;
+  }
+
+  .hero-cta-secondary {
+    flex-basis: auto;
   }
 
   .premium-upload-progress {
@@ -3454,6 +3467,8 @@ canvas {
 
 .home-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--home-card-border);
   border-radius: var(--home-card-radius);
   background-color: var(--home-card-bg);
@@ -3493,6 +3508,53 @@ canvas {
   color: var(--home-muted);
   font-size: 0.98rem;
   line-height: 1.55;
+}
+
+.home-card-link {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding-top: 1.1rem;
+  color: var(--home-accent);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.home-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--home-card-radius);
+}
+
+.home-card-link:hover {
+  color: var(--home-heading);
+  text-decoration: none;
+}
+
+.home-card-link:focus-visible {
+  outline: none;
+}
+
+.home-card-link:focus-visible::after {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 2px;
+}
+
+.home-card-link svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.home-closing {
+  --section-header-gap: 2rem;
+  padding-bottom: clamp(4rem, 9vw, 6.5rem);
+}
+
+.home-closing .hero-cta-row {
+  margin-bottom: 0;
 }
 
 .home-split {

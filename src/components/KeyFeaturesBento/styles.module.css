@@ -4,26 +4,35 @@
   gap: 1.25rem;
 }
 
-@media (min-width: 768px) {
-  .grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 1024px) {
-  .grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .big {
-    grid-column: span 2;
-  }
-}
-
 .card {
   min-height: 200px;
   padding: 1.75rem;
 }
 
-.big .description {
-  max-width: 90%;
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .lead {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(12, 1fr);
+  }
+
+  .card {
+    grid-column: span 4;
+  }
+
+  .lead {
+    grid-column: span 6;
+  }
+
+  .compact {
+    grid-column: span 3;
+  }
 }
