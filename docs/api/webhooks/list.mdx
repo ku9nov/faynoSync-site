@@ -1,0 +1,96 @@
+---
+title: List Webhooks
+description: List the webhooks of a faynoSync app with their format, events, masked URL and last delivery status.
+---
+
+# List Webhooks
+
+Returns every webhook of one app. Secrets are never returned, and Discord and Slack URLs are masked.
+
+## Endpoint
+
+```
+GET /webhooks?app_id=<app_id>
+```
+
+## Authentication
+
+| Header | Value |
+|--------|-------|
+| `Authorization` | `Bearer <jwt_token>` |
+
+Requires `edit` permission on apps. See [Webhooks Management](/docs/api/webhooks/webhooks-introduction#authentication-and-permissions).
+
+## Query Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `app_id` | string | ✅ | ID of the app |
+
+## Example Request
+
+```bash
+curl --location 'http://localhost:9000/webhooks?app_id=69259667351f660c2fd62d39' \
+--header 'Authorization: Bearer <jwt_token>'
+```
+
+## Response
+
+### Success Response (200 OK)
+
+```json
+{
+  "webhooks": [
+    {
+      "id": "6935a1c2e4b0a1f2c3d4e5f6",
+      "app_id": "69259667351f660c2fd62d39",
+      "name": "CI receiver",
+      "url": "https://ci.example.com/hooks/faynosync",
+      "format": "generic",
+      "events": ["version.published", "version.deleted"],
+      "enabled": true,
+      "secret_prefix": "whsec_3f9a1c2e",
+      "created_by": "admin",
+      "created_at": "2026-12-07T14:01:05.412Z",
+      "updated_at": "2026-12-07T14:01:05.412Z",
+      "last_delivery": { "status": "succeeded", "at": "2026-12-07T14:03:21.118Z", "status_code": 204 }
+    },
+    {
+      "id": "6935a1d9e4b0a1f2c3d4e5f7",
+      "app_id": "69259667351f660c2fd62d39",
+      "name": "#releases",
+      "url": "https://discord.com/api/webhooks/123456789012345678/***",
+      "format": "discord",
+      "events": ["version.published"],
+      "enabled": false,
+      "created_by": "teamuser1",
+      "created_at": "2026-12-07T14:02:44.903Z",
+      "updated_at": "2026-12-07T15:10:12.570Z"
+    }
+  ]
+}
+```
+
+### Webhook Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | string | Webhook ID |
+| `app_id` | string | App the webhook belongs to |
+| `name` | string | Display name |
+| `url` | string | Full URL for `generic`; last path segment masked as `***` for `discord` and `slack` |
+| `format` | string | `generic`, `discord` or `slack` |
+| `events` | array of string | Subscribed events |
+| `enabled` | boolean | Disabled webhooks get no new deliveries |
+| `secret_prefix` | string | First characters of the signing secret (`generic` only), to tell secrets apart |
+| `created_by` | string | Username that created the webhook |
+| `created_at`, `updated_at` | string | Timestamps |
+| `last_delivery` | object | Outcome of the latest attempt: `status` (`succeeded`, `retrying` or `failed`), `at`, `status_code` when there was a response. Absent until the first attempt |
+
+### Error Responses
+
+| Status | Body | Cause |
+|--------|------|-------|
+| `400` | `{"error":"Invalid app ID format"}` | `app_id` is missing or not an ID |
+| `403` | `{"error":"you don't have access to this app"}` | Team user without the app in their allowed apps |
+| `404` | `{"error":"app_name not found in apps_meta collection"}` | The app does not exist or belongs to another account |

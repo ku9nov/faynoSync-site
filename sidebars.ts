@@ -197,6 +197,20 @@ const sidebars: SidebarsConfig = {
             'api/reports/delete-group',
           ],
         },
+        {
+          type: 'category',
+          label: 'Webhooks Management',
+          link: { type: 'doc', id: 'api/webhooks/webhooks-introduction' },
+          items: [
+            'api/webhooks/list',
+            'api/webhooks/create',
+            'api/webhooks/update',
+            'api/webhooks/delete',
+            'api/webhooks/rotate-secret',
+            'api/webhooks/test',
+            'api/webhooks/deliveries',
+          ],
+        },
       ],
     },
     {
@@ -221,6 +235,7 @@ const sidebars: SidebarsConfig = {
     'team_based_auth',
     'telemetry',
     'rollout',
+    'webhooks',
     'intermediate_build',
     'troubleshooting',
   ],

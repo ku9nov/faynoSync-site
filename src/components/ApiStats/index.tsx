@@ -8,7 +8,7 @@ interface ApiStatsProps {
 
 export default function ApiStats({ 
   totalEndpoints = 60, 
-  categories = 10
+  categories = 11
 }: ApiStatsProps): JSX.Element {
   const [apiVersion, setApiVersion] = React.useState({
     version: 'v0.0.0',

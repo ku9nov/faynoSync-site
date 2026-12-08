@@ -1,0 +1,125 @@
+---
+title: List Webhook Deliveries
+description: Read the delivery log of a faynoSync webhook with status, attempts, response codes, errors and the payload of each delivery.
+---
+
+# List Webhook Deliveries
+
+Returns the delivery log of one webhook, newest first. Each delivery has its payload and every attempt, so you can see what was sent, when, and what the receiver answered.
+
+Finished deliveries are kept for 30 days.
+
+## Endpoint
+
+```
+GET /webhooks/:id/deliveries
+```
+
+## Authentication
+
+| Header | Value |
+|--------|-------|
+| `Authorization` | `Bearer <jwt_token>` |
+
+Requires `edit` permission on apps. See [Webhooks Management](/docs/api/webhooks/webhooks-introduction#authentication-and-permissions).
+
+## Query Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `status` | string | | `pending`, `delivering`, `succeeded` or `failed` |
+| `page` | integer | | Page number, from `1` (default `1`) |
+| `limit` | integer | | Items per page (default `20`, max `100`) |
+
+## Example Request
+
+```bash
+curl --location 'http://localhost:9000/webhooks/6935a1c2e4b0a1f2c3d4e5f6/deliveries?status=pending&limit=10' \
+--header 'Authorization: Bearer <jwt_token>'
+```
+
+## Response
+
+### Success Response (200 OK)
+
+```json
+{
+  "items": [
+    {
+      "id": "6935b91ae4b0a1f2c3d4e620",
+      "webhook_id": "6935a1c2e4b0a1f2c3d4e5f6",
+      "event": "version.published",
+      "status": "pending",
+      "attempts": 2,
+      "next_attempt_at": "2026-12-07T17:20:51.402Z",
+      "attempt_log": [
+        {
+          "at": "2026-12-07T17:08:20.115Z",
+          "status_code": 503,
+          "error": "unexpected status 503",
+          "duration_ms": 41,
+          "response_snippet": "upstream unavailable"
+        },
+        {
+          "at": "2026-12-07T17:08:52.390Z",
+          "error": "Post \"https://ci.example.com/hooks/faynosync\": net/http: timeout awaiting response headers (Client.Timeout exceeded while awaiting headers)",
+          "duration_ms": 10001
+        }
+      ],
+      "created_at": "2026-12-07T17:08:20.101Z",
+      "payload": {
+        "payload_version": 1,
+        "delivery_id": "6935b91ae4b0a1f2c3d4e620",
+        "event": "version.published",
+        "occurred_at": "2026-12-07T17:08:20.101Z",
+        "app": { "id": "69259667351f660c2fd62d39", "name": "myapp" },
+        "actor": "admin",
+        "data": {
+          "version": {
+            "id": "6935b91ae4b0a1f2c3d4e61f",
+            "version": "1.4.1",
+            "channel": "stable",
+            "published": true,
+            "critical": false,
+            "intermediate": false,
+            "rollout_percent": 100,
+            "changelog": "Fixed crash on resume",
+            "artifacts": [
+              { "platform": "windows", "arch": "amd64", "package": ".exe", "link": "https://downloads.example.com/myapp-admin/stable/windows/amd64/myapp-1.4.1.exe" }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "limit": 10
+}
+```
+
+### Delivery Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | string | Delivery ID, equal to `delivery_id` in the payload and the `X-FaynoSync-Delivery` header |
+| `webhook_id` | string | Webhook the delivery belongs to |
+| `event` | string | Event name |
+| `status` | string | `pending` (waiting for the first attempt or a retry), `delivering` (an attempt is in progress), `succeeded`, `failed` |
+| `attempts` | integer | Attempts made so far, up to 6 |
+| `next_attempt_at` | string | When the next attempt is due; only while `pending` |
+| `attempt_log` | array | One entry per attempt: `at`, `status_code` (when the receiver answered), `error`, `duration_ms`, `response_snippet` (first 512 bytes of a failed response) |
+| `created_at` | string | When the event was queued |
+| `finished_at` | string | When the delivery succeeded or failed for good |
+| `payload` | object | The event envelope. For Discord and Slack webhooks this is the event data the message was rendered from, not the message itself |
+
+### Error Responses
+
+| Status | Body | Cause |
+|--------|------|-------|
+| `400` | `{"error":"invalid status"}` | Unknown `status` |
+| `400` | `{"error":"page must be a positive integer"}` | `page` or `limit` is not a positive integer |
+| `403` | `{"error":"you don't have access to this app"}` | Team user without access to the app |
+| `404` | `{"error":"webhook not found"}` | No such webhook, or it belongs to another account |
+
+How retries are scheduled is described in [Delivery, retries and the delivery log](/docs/webhooks#delivery-retries-and-the-delivery-log).

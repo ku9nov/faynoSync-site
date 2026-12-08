@@ -1,0 +1,62 @@
+---
+title: Webhooks Management
+description: FaynoSync webhooks API for per-app Discord, Slack and HMAC-signed JSON notifications about releases, crash report groups and TUF failures.
+---
+
+# Webhooks Management
+
+The webhooks endpoints manage per-app webhooks: HTTP callbacks that faynoSync sends when a version is published, unpublished or deleted, when a report group is created or reopened, and when TUF signing fails.
+
+For setup walkthroughs, payload examples and signature verification code, see the [Webhooks guide](/docs/webhooks).
+
+## Endpoints
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | [`/webhooks?app_id=`](/docs/api/webhooks/list) | List the webhooks of an app |
+| `POST` | [`/webhooks`](/docs/api/webhooks/create) | Create a webhook |
+| `PATCH` | [`/webhooks/:id`](/docs/api/webhooks/update) | Change name, URL, events or enabled state |
+| `DELETE` | [`/webhooks/:id`](/docs/api/webhooks/delete) | Delete a webhook and its delivery log |
+| `POST` | [`/webhooks/:id/secret`](/docs/api/webhooks/rotate-secret) | Rotate the signing secret of a generic webhook |
+| `POST` | [`/webhooks/:id/test`](/docs/api/webhooks/test) | Send a `ping` event once and return the result |
+| `GET` | [`/webhooks/:id/deliveries`](/docs/api/webhooks/deliveries) | Read the delivery log |
+
+## Authentication and permissions
+
+Every endpoint takes a JWT (`Authorization: Bearer <jwt_token>`) and requires `edit` permission on apps:
+
+- Admins manage webhooks of their own apps.
+- [Team users](/docs/team_based_auth) need `apps.edit` and the app in their allowed apps. Their webhooks belong to their admin.
+- A webhook of another account answers `404 {"error":"webhook not found"}`, the same as a missing one.
+
+## Formats
+
+| Format | Body sent | Secret |
+|--------|-----------|--------|
+| `generic` | Versioned JSON envelope with `X-FaynoSync-*` headers | `whsec_` + 64 hex, shown once; signs every delivery with HMAC-SHA256 |
+| `discord` | Discord embed, mentions disabled | none; the URL is the secret |
+| `slack` | Slack Block Kit message | none; the URL is the secret |
+
+The format is fixed when the webhook is created. Discord and Slack URLs are returned with the last path segment masked as `***`.
+
+## Events
+
+`version.published`, `version.unpublished`, `version.deleted`, `report_group.created`, `report_group.reopened`, `tuf.publish.failed`, `tuf.bump.failed`.
+
+`ping` is sent only by [Send Test Delivery](/docs/api/webhooks/test) and cannot be subscribed to. When each event fires is described in the [guide](/docs/webhooks#events).
+
+## Limits and validation
+
+| Rule | Value |
+|------|-------|
+| Webhooks per app | 10 |
+| `name` | 1-100 characters, trimmed |
+| `url` | `http` or `https`, no credentials, at most 2048 characters |
+| `events` | At least one; duplicates are removed and the list is returned in the order above |
+| Delivery timeout | 10 seconds |
+| Attempts | Up to 6, retried after about 30 s, 2 min, 10 min, 1 h and 6 h |
+| Delivery log retention | 30 days after a delivery finishes |
+
+Receivers on loopback, private, unique local IPv6 and CGNAT addresses are refused unless the API runs with `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true`. Link-local addresses, including `169.254.169.254`, are always refused. See [Private networks and SSRF protection](/docs/webhooks#private-networks-and-ssrf-protection).
+
+Deleting an app deletes its webhooks and their delivery logs.

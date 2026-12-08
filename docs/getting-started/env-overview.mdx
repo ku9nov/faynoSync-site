@@ -23,6 +23,7 @@ To configure `FaynoSync`, you need to set the following environment variables. T
 | **Reports** | `REPORTS_ENABLED`, `REPORTS_*` |
 | **Redis** | `REDIS_*` |
 | **Slack** | `SLACK_*` |
+| **Webhooks** | `WEBHOOKS_ALLOW_PRIVATE_NETWORKS` |
 
 ---
 
@@ -390,6 +391,18 @@ Slack notifications reuse a single mutable message per app version across artifa
 
 </details>
 
+### Webhooks Configuration
+
+<details>
+<summary><strong>WEBHOOKS_ALLOW_PRIVATE_NETWORKS</strong></summary>
+
+Allows [webhook](/docs/webhooks) receivers on loopback, private (RFC 1918), unique local IPv6 and CGNAT addresses. When `false`, deliveries to those addresses are refused, which keeps webhook URLs from reaching internal services. Link-local addresses such as the `169.254.169.254` cloud metadata endpoint are refused either way.
+
+**Default:** `false`  
+**Example:** `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true`
+
+</details>
+
 ---
 
 ## 🗄️ Storage Configuration
@@ -570,6 +583,11 @@ REPORTS_BLOB_RETENTION_DAYS=30
 REPORTS_MAX_BLOBS_PER_GROUP=10
 REPORTS_STORAGE_PREFIX=reports
 REPORTS_RATE_LIMIT_PER_KEY_PER_MINUTE=100
+
+# =============================================================================
+# Webhooks
+# =============================================================================
+WEBHOOKS_ALLOW_PRIVATE_NETWORKS=false
 ```
 
 For local development, copy `.env.example` from the repository root: it has every variable with a short description and working local values. Ensure that your environment variables are properly set before running the application to avoid misconfigurations.

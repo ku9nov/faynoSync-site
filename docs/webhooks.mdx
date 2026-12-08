@@ -1,0 +1,384 @@
+---
+sidebar_position: 11
+title: Webhooks for Releases, Crash Reports and TUF Failures
+description: Send faynoSync release, crash report and TUF failure events to Discord, Slack or your own HTTPS endpoint, with HMAC-SHA256 signatures, automatic retries and a delivery log.
+---
+
+# Webhooks: Discord, Slack and Signed JSON Notifications
+
+faynoSync webhooks push events from your update server to the tools your team already watches. When a version is published, a new crash group appears, or TUF signing fails, faynoSync sends an HTTP `POST` to the URLs you configured for that app.
+
+Each app can have up to 10 webhooks, and each one picks its own events and format:
+
+- **Discord**: a ready-made embed for a Discord channel webhook.
+- **Slack**: a Block Kit message for a Slack incoming webhook.
+- **Generic**: a versioned JSON payload for your own service, CI, or chat bot, signed with HMAC-SHA256.
+
+Deliveries are sent in the background, retried when the receiver is down, and recorded in a delivery log you can read from the dashboard or the [API](/docs/api/webhooks/webhooks-introduction).
+
+:::note
+Webhooks are configured per app. They are separate from the instance-wide Slack bot (`SLACK_ENABLE`, `SLACK_BOT_TOKEN`), which keeps working as before. See the [environment overview](/docs/getting-started/env-overview).
+:::
+
+## Events
+
+| Event | Sent when | Actor |
+|-------|-----------|-------|
+| `version.published` | A version is uploaded as published, or an unpublished version is published | User who uploaded or published it |
+| `version.unpublished` | A published version is unpublished | User who updated it |
+| `version.deleted` | A version is deleted (one event per deleted version) | User who deleted it |
+| `report_group.created` | A client [report](/docs/api/reports/reports-introduction) starts a new report group | none |
+| `report_group.reopened` | A new report arrives for a resolved group, which reopens it | none |
+| `tuf.publish.failed` | A [TUF](/docs/api/tuf/tuf-introduction) task that adds artifacts to, or removes them from, the targets metadata fails | User who started the task, if any |
+| `tuf.bump.failed` | The scheduler cannot re-sign expiring online TUF metadata (timestamp, snapshot, targets) | none |
+
+A few rules worth knowing:
+
+- Publishing and unpublishing fire only on a real change. Saving an unpublished version as unpublished again sends nothing, and two concurrent requests cannot both announce the same change.
+- Adding artifacts to an existing version does not announce it again.
+- Events for a report group that is already open are counted, not announced. Muted groups never reopen, so they never send `report_group.reopened`.
+- `tuf.bump.failed` is sent once per app while the failure continues, and again after 6 hours if it is still failing. It is reset as soon as a re-sign succeeds.
+- Successful TUF publishes are not sent.
+
+## Set up a webhook in the dashboard
+
+1. Open the app in the dashboard. The **Webhooks** section is under the report key and download tokens.
+2. Click **Add webhook**, give it a name, pick the format and paste the URL.
+3. Select the events and save. For a generic webhook the signing secret is shown once: copy it into your receiver's secret store.
+4. Click the paper-plane button (**Send test**) to send a `ping` event. The result appears right away, and the delivery is also listed in the delivery log.
+
+The section is visible to admins and to [team users](/docs/team_based_auth) who have `edit` permission on apps and the app in their allowed list. A webhook created by a team user belongs to their admin.
+
+## Discord
+
+In Discord, open **Server Settings → Integrations → Webhooks → New Webhook**, choose the channel and copy the webhook URL. Then create the faynoSync webhook with the `discord` format. The same request with the API:
+
+```bash
+curl --location 'http://localhost:9000/webhooks' \
+--header 'Authorization: Bearer <jwt_token>' \
+--header 'Content-Type: application/json' \
+--data '{
+  "app_id": "69259667351f660c2fd62d39",
+  "name": "#releases",
+  "url": "https://discord.com/api/webhooks/123456789012345678/abcDEF...",
+  "format": "discord",
+  "events": ["version.published", "report_group.created", "tuf.bump.failed"]
+}'
+```
+
+A `version.published` event reaches Discord as this message:
+
+```json
+{
+  "username": "faynoSync",
+  "allowed_mentions": { "parse": [] },
+  "embeds": [
+    {
+      "title": "myapp 1.4.0 published (stable)",
+      "description": "Faster startup\nFixed tray icon on Linux",
+      "color": 3066993,
+      "fields": [
+        { "name": "Channel", "value": "stable", "inline": true },
+        { "name": "Critical", "value": "no", "inline": true },
+        { "name": "Artifacts", "value": "windows/amd64 .exe\ndarwin/arm64 .dmg", "inline": false }
+      ],
+      "footer": { "text": "version.published · by admin" },
+      "timestamp": "2026-12-07T14:03:21Z"
+    }
+  ]
+}
+```
+
+`allowed_mentions` is always empty: changelogs and crash reasons come from outside, so text such as `@everyone` in them cannot ping your server. Long changelogs and error messages are cut to fit Discord's limits, and artifact lists show the first 10 entries.
+
+## Slack
+
+In Slack, create an app (or open an existing one), turn on **Incoming Webhooks**, click **Add New Webhook to Workspace**, pick the channel and copy the URL. Create the faynoSync webhook with the `slack` format and that URL.
+
+The same event reaches Slack as Block Kit blocks, with `text` as the notification fallback:
+
+```json
+{
+  "text": "myapp 1.4.0 published (stable)",
+  "blocks": [
+    { "type": "header", "text": { "type": "plain_text", "text": "myapp 1.4.0 published (stable)", "emoji": false } },
+    {
+      "type": "section",
+      "fields": [
+        { "type": "mrkdwn", "text": "*Channel:*\nstable" },
+        { "type": "mrkdwn", "text": "*Critical:*\nno" },
+        { "type": "mrkdwn", "text": "*Artifacts:*\nwindows/amd64 .exe\ndarwin/arm64 .dmg" }
+      ]
+    },
+    { "type": "section", "text": { "type": "mrkdwn", "text": "Faster startup\nFixed tray icon on Linux" } },
+    { "type": "context", "elements": [{ "type": "mrkdwn", "text": "version.published · by admin" }] }
+  ]
+}
+```
+
+`&`, `<` and `>` in outside text are escaped, so a crash reason cannot inject `<!channel>` or a link.
+
+Discord and Slack webhook URLs work as passwords. After saving, the API and the dashboard show them with the last path segment masked (`https://discord.com/api/webhooks/123456789012345678/***`). To change one, paste the full new URL.
+
+## Generic JSON webhooks
+
+The `generic` format sends a JSON envelope that is the same for every event:
+
+```json
+{
+  "payload_version": 1,
+  "delivery_id": "6b16e45b079317e2bb3e8289",
+  "event": "version.published",
+  "occurred_at": "2026-12-07T14:03:21Z",
+  "app": { "id": "69259667351f660c2fd62d39", "name": "myapp" },
+  "actor": "admin",
+  "data": {
+    "version": {
+      "id": "6935a0f1e4b0a1f2c3d4e5a1",
+      "version": "1.4.0",
+      "channel": "stable",
+      "published": true,
+      "critical": false,
+      "intermediate": false,
+      "rollout_percent": 100,
+      "changelog": "Faster startup\nFixed tray icon on Linux",
+      "artifacts": [
+        { "platform": "windows", "arch": "amd64", "package": ".exe", "link": "https://downloads.example.com/myapp-admin/stable/windows/amd64/myapp-1.4.0.exe" },
+        { "platform": "darwin", "arch": "arm64", "package": ".dmg", "link": "https://downloads.example.com/myapp-admin/stable/darwin/arm64/myapp-1.4.0.dmg" }
+      ]
+    }
+  }
+}
+```
+
+- `payload_version` is `1`. It changes only with an incompatible change to the payload.
+- `delivery_id` is the same on every retry of one delivery. Use it to drop duplicates.
+- `actor` is the username behind the change, or `null` for events that no user started.
+- `rollout_percent` is `100` unless the version has a [staged rollout](/docs/rollout).
+
+The `data` of the other events:
+
+```json
+// report_group.created, report_group.reopened
+{
+  "report_group": {
+    "group_hash": "9f2c4e1ab37d5f60c8e2b1a4d6f9e0c3b5a7d2e4f6081a3c5e7b9d1f3a5c7e9b",
+    "status": "open",
+    "event": { "type": "crash", "reason": "segfault_on_start" },
+    "application": { "version": "1.4.0", "channel": "stable" },
+    "system": { "platform": "windows", "arch": "amd64" },
+    "count": 1,
+    "first_seen": "2026-12-07T14:03:21Z",
+    "last_seen": "2026-12-07T14:03:21Z"
+  }
+}
+
+// tuf.publish.failed ("task" is "add_artifacts" or "remove_artifacts")
+{
+  "task_id": "c0a8f6d2-1b3e-4f5a-9c7d-2e4f6a8b0c1d",
+  "task": "add_artifacts",
+  "version": "1.4.0",
+  "artifacts": ["myapp-admin/stable/windows/amd64/myapp-1.4.0.exe"],
+  "error": "failed to load online key for role targets"
+}
+
+// tuf.bump.failed ("stage" is "resign", "read_expiry" or "bootstrap_missing")
+{
+  "stage": "resign",
+  "roles": ["timestamp", "snapshot"],
+  "error": "failed to load online key for role timestamp",
+  "expires_at": "2026-12-08T02:00:00Z"
+}
+
+// ping (Send test)
+{ "message": "Test delivery from faynoSync" }
+```
+
+`expires_at` is the earliest expiry among the roles that could not be re-signed: once it passes, clients stop trusting the metadata. Look the TUF `task_id` up with [Check Tasks](/docs/api/tuf/check_tasks).
+
+### Headers
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `faynoSync-Webhook/1` |
+| `X-FaynoSync-Event` | The event name, for example `version.published` |
+| `X-FaynoSync-Delivery` | The `delivery_id` |
+| `X-FaynoSync-Timestamp` | Unix time in seconds when this attempt was signed |
+| `X-FaynoSync-Signature` | `sha256=` and the hex HMAC-SHA256 of `{timestamp}.{body}` |
+
+The `X-FaynoSync-*` headers are sent only by generic webhooks.
+
+### Verify the signature
+
+Compute HMAC-SHA256 over the timestamp header, a dot, and the **raw** request body, with the secret as the key. Compare it to the signature header in constant time, and reject old timestamps to stop replays. Every attempt is signed again with a fresh timestamp, so a 5-minute window does not reject retries.
+
+Parse the JSON only after the check: re-serializing it changes the bytes and breaks the signature.
+
+**Node.js (Express)**
+
+```js
+import crypto from 'node:crypto';
+import express from 'express';
+
+const secret = process.env.FAYNOSYNC_WEBHOOK_SECRET;
+const app = express();
+
+app.post('/hooks/faynosync', express.raw({ type: 'application/json' }), (req, res) => {
+  const timestamp = req.get('X-FaynoSync-Timestamp') ?? '';
+  const signature = req.get('X-FaynoSync-Signature') ?? '';
+  const expected =
+    'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(req.body).digest('hex');
+
+  const valid =
+    signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;
+  if (!valid || !fresh) {
+    return res.sendStatus(401);
+  }
+
+  const event = JSON.parse(req.body.toString('utf8'));
+  console.log(event.event, event.delivery_id);
+  res.sendStatus(204);
+});
+
+app.listen(8080);
+```
+
+**Go**
+
+```go
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+)
+
+func verify(secret, timestamp, signature string, body []byte) bool {
+	ts, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil || time.Since(time.Unix(ts, 0)).Abs() > 5*time.Minute {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp + "."))
+	mac.Write(body)
+	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(expected), []byte(signature))
+}
+
+func main() {
+	secret := os.Getenv("FAYNOSYNC_WEBHOOK_SECRET")
+	http.HandleFunc("POST /hooks/faynosync", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !verify(secret, r.Header.Get("X-FaynoSync-Timestamp"), r.Header.Get("X-FaynoSync-Signature"), body) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		log.Printf("%s %s", r.Header.Get("X-FaynoSync-Event"), r.Header.Get("X-FaynoSync-Delivery"))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+**Python (Flask)**
+
+```python
+import hashlib
+import hmac
+import os
+import time
+
+from flask import Flask, abort, request
+
+app = Flask(__name__)
+SECRET = os.environ["FAYNOSYNC_WEBHOOK_SECRET"].encode()
+
+
+@app.post("/hooks/faynosync")
+def faynosync():
+    timestamp = request.headers.get("X-FaynoSync-Timestamp", "")
+    signature = request.headers.get("X-FaynoSync-Signature", "")
+    body = request.get_data()
+    expected = "sha256=" + hmac.new(SECRET, timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        abort(401)
+    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+        abort(401)
+
+    event = request.get_json()
+    print(event["event"], event["delivery_id"])
+    return "", 204
+```
+
+To check your implementation, this input must give this signature:
+
+| Input | Value |
+|-------|-------|
+| Secret | `whsec_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` |
+| `X-FaynoSync-Timestamp` | `1765116201` |
+| Body | `{"event":"ping"}` |
+| `X-FaynoSync-Signature` | `sha256=c28eaa85f396f31cf9c8185c588b2d85f33bf284204a55a87b8152a443cc701b` |
+
+The secret is shown once, when the webhook is created. If it leaks, [rotate it](/docs/api/webhooks/rotate-secret): the old secret stops working immediately.
+
+## Delivery, retries and the delivery log
+
+Events are queued in MongoDB and sent by a background dispatcher, so an upload or report never waits for a webhook. Each delivery is claimed by one API instance at a time, which also makes webhooks work with several replicas.
+
+- **Success** is any `2xx` response within 10 seconds.
+- **Retried**: network errors, timeouts, `408`, `425`, `429` and `5xx`. Up to 6 attempts in total, about 30 seconds, 2 minutes, 10 minutes, 1 hour and 6 hours apart (±10%). A `Retry-After` header can push the next attempt later, up to 1 hour.
+- **Not retried**: other `3xx` and `4xx` responses, and blocked addresses. Redirects are not followed, so point the webhook at the final URL.
+- **At least once**: if an instance stops in the middle of a delivery, another one sends it again with the same `delivery_id`. Make your receiver idempotent.
+- A delivery queued before you disable a webhook is recorded as failed instead of sent.
+
+The delivery log keeps each delivery with its payload, status (`pending`, `delivering`, `succeeded`, `failed`), and every attempt: time, HTTP status, duration, error, and the first 512 bytes of a failed response. Finished deliveries are removed after 30 days. Deleting a webhook deletes its log, and deleting an app deletes its webhooks.
+
+Open it from the dashboard (history button on the webhook) or with [List Deliveries](/docs/api/webhooks/deliveries).
+
+## Private networks and SSRF protection
+
+A webhook URL makes your faynoSync server send requests, so the destinations are restricted:
+
+- Only `http` and `https`, no credentials in the URL, at most 2048 characters.
+- Loopback, private (RFC 1918), unique local IPv6 and CGNAT addresses are refused unless `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true` is set on the API.
+- Link-local addresses (including the `169.254.169.254` cloud metadata endpoint), multicast, reserved and documentation ranges are always refused, with or without that option.
+- The check runs on the address faynoSync actually connects to, after DNS resolution, so a hostname that resolves to a blocked address (or changes its answer later) is refused too. Proxy environment variables are ignored.
+
+```env
+# Allow receivers on private networks, for example a chat bot in the same VPC
+WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true
+```
+
+Saving a URL whose host is a refused IP address or `localhost` returns `400`. A hostname that resolves to a refused address is caught when the delivery connects, and the attempt fails with `destination address is not allowed`.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| Saving returns `destination address is not allowed ... is a private address` | The receiver is on a private network. Set `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true`, or use a public URL. |
+| Deliveries fail with `redirects are not followed (status 301)` | The URL redirects, for example `http://` to `https://`. Use the final URL. |
+| Deliveries fail with `unexpected status 401` | Your receiver rejected the signature. Check the secret, and verify the raw body before parsing it. |
+| Deliveries to Discord or Slack fail with a `4xx` status | The webhook was removed or regenerated on their side, or the channel is gone. The response in the delivery log says which; paste a new URL. |
+| Nothing arrives for an event | Check that the webhook is enabled and subscribed to the event, then use **Send test** and read the delivery log. |
+| A Slack or Discord URL shows `***` | It is masked on purpose. Paste the full URL to replace it. |
+
+## Related reading
+
+- [Webhooks API reference](/docs/api/webhooks/webhooks-introduction): create, update, test and inspect webhooks over HTTP.
+- [Reports Management](/docs/api/reports/reports-introduction) and [Rollout Health Reports](/blog/rollout-health-reports): where `report_group.*` events come from.
+- [TUF API](/docs/api/tuf/tuf-introduction): the tasks behind `tuf.publish.failed` and `tuf.bump.failed`.
+- [Staged rollouts](/docs/rollout): the `rollout_percent` in version events.
+- [Team-based authorization](/docs/team_based_auth): which team users can manage webhooks.
