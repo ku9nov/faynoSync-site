@@ -63,6 +63,7 @@ The token itself is never returned. It is stored encrypted with [`SECRETS_ENCRYP
 | `bot_user_id`, `bot_user_name` | string | The bot user that posts the messages |
 | `default_channel` | string | Channel the dashboard pre-fills for new `slack_bot` webhooks. Each webhook keeps its own `channel` |
 | `updated_at`, `updated_by` | string | Last change |
+| `problem` | string | Why the saved token cannot be read, for example after `SECRETS_ENCRYPTION_KEY` changed: `Slack bot token: a stored secret cannot be decrypted with SECRETS_ENCRYPTION_KEY; save the token again in Settings`. Absent when nothing is wrong |
 
 ## Save the settings
 

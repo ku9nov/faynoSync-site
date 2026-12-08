@@ -85,7 +85,7 @@ curl --location 'http://localhost:9000/webhooks' \
 }'
 ```
 
-faynoSync posts to the webhook URL with `?wait=true`, so Discord returns the message ID, and edits the message with `PATCH <webhook URL>/messages/<id>`. A `thread_id` in the URL, for a forum channel or a thread, is kept for the edits. A published version looks like this:
+faynoSync posts to the webhook URL with `?wait=true`, so Discord returns the message ID, and edits the message with `PATCH <webhook URL>/messages/<id>`. A `thread_id` in the URL, for a forum channel or a thread, is kept for the edits. After the URL is changed to another Discord webhook or thread, the next subscribed event for a version posts a new message there; a new token for the same webhook keeps editing. A published version looks like this:
 
 ```json
 {
@@ -457,6 +457,7 @@ Webhook URLs (a Discord or Slack incoming webhook URL is itself the credential),
 
 - Set the key before saving the first webhook: without it, saving a URL, a signing secret or a Slack token returns `503` with `SECRETS_ENCRYPTION_KEY is not set on the server`.
 - Webhooks stay listed, editable and deletable while the key is missing; only their deliveries fail, and they are retried.
+- A value the key cannot read is shown on the webhook in the dashboard and in **Settings → Slack**, and returned as `problem` by [List Webhooks](/docs/api/webhooks/list#webhook-fields) and [Slack Bot Settings](/docs/api/webhooks/slack-settings), with what to re-enter.
 - The key does not rotate on its own. If it is lost or replaced, paste each webhook URL again, rotate each signing secret (and update your receivers), and save the Slack bot token again. Until then deliveries fail with `cannot be decrypted with SECRETS_ENCRYPTION_KEY` and are not retried.
 
 ## Private networks and SSRF protection

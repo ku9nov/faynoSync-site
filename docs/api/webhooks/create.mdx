@@ -94,7 +94,7 @@ The `webhook` fields are described in [List Webhooks](/docs/api/webhooks/list#we
 |--------|--------------|-------|
 | `400` | `{"error":"invalid webhook: format must be one of generic, discord, slack, slack_bot"}` | Unknown format |
 | `400` | `{"error":"invalid webhook: version.uploaded needs the Slack bot mode, an incoming webhook cannot edit its messages"}` | `version.uploaded` on a `slack` webhook |
-| `400` | `{"error":"configure the Slack bot in Settings"}` | `slack_bot` webhook while the admin has no Slack bot token |
+| `400` | `{"error":"configure the Slack bot in Settings"}` | Enabled `slack_bot` webhook while the admin has no Slack bot token. With `"enabled": false` it is created, and can be enabled once a token is saved |
 | `400` | `{"error":"a slack_bot webhook has no url, set channel instead"}` | `url` sent for `slack_bot` |
 | `400` | `{"error":"channel is only for slack_bot webhooks"}` | `channel` sent for another format |
 | `400` | `{"error":"invalid webhook: channel must be a Slack channel ID (C… or G…) or #name, up to 80 characters, without spaces"}` | Bad or missing `channel` |

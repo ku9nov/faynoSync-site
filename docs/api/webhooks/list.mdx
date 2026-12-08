@@ -87,6 +87,7 @@ curl --location 'http://localhost:9000/webhooks?app_id=69259667351f660c2fd62d39'
 | `created_by` | string | Username that created the webhook |
 | `created_at`, `updated_at` | string | Timestamps |
 | `last_delivery` | object | Outcome of the latest attempt: `status` (`succeeded`, `retrying` or `failed`), `at`, `status_code` when there was a response. Absent until the first attempt |
+| `problem` | string | Why the stored URL or signing secret cannot be read with [`SECRETS_ENCRYPTION_KEY`](/docs/webhooks#how-secrets-are-stored), and what fixes it, for example `webhook URL: a stored secret cannot be decrypted with SECRETS_ENCRYPTION_KEY; edit the webhook and enter the URL again`. `url` is empty then. Absent when nothing is wrong |
 
 ### Error Responses
 
