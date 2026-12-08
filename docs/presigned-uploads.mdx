@@ -26,7 +26,7 @@ The flow needs nothing beyond `curl`, `jq` and `openssl`, so it drops into any C
 
 Everything that can reject an upload — authentication, [CI/CD token](/docs/api/tokens/tokens-introduction) scope, unknown app, channel, platform or architecture, [updater](/docs/updaters) file rules, [private app](/docs/api/apps/create) restrictions, an artifact that already exists for this version — is checked in **init**, before a single byte is transferred. You never upload 500 MB only to be told the version already exists.
 
-`complete` takes **only the `upload_id`**. The version metadata, file names and hashes are the ones recorded at init, so they cannot be changed between the two calls. The result is exactly what `POST /upload` would have produced: same storage layout, same links, same cache invalidation and updater feed regeneration, same Slack notification, same response.
+`complete` takes **only the `upload_id`**. The version metadata, file names and hashes are the ones recorded at init, so they cannot be changed between the two calls. The result is exactly what `POST /upload` would have produced: same storage layout, same links, same cache invalidation and updater feed regeneration, same [webhook](/docs/webhooks) events, same response.
 
 ## Feed files are sent inline
 

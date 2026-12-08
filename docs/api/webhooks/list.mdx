@@ -5,7 +5,7 @@ description: List the webhooks of a faynoSync app with their format, events, mas
 
 # List Webhooks
 
-Returns every webhook of one app. Secrets are never returned, and Discord and Slack URLs are masked.
+Returns every webhook of one app. Secrets are never returned, and Discord and Slack incoming webhook URLs are masked.
 
 ## Endpoint
 
@@ -78,8 +78,9 @@ curl --location 'http://localhost:9000/webhooks?app_id=69259667351f660c2fd62d39'
 | `id` | string | Webhook ID |
 | `app_id` | string | App the webhook belongs to |
 | `name` | string | Display name |
-| `url` | string | Full URL for `generic`; last path segment masked as `***` for `discord` and `slack` |
-| `format` | string | `generic`, `discord` or `slack` |
+| `url` | string | Full URL for `generic`; last path segment masked as `***` for `discord` and `slack`; empty for `slack_bot` |
+| `channel` | string | Slack channel of a `slack_bot` webhook; absent for other formats |
+| `format` | string | `generic`, `discord`, `slack` or `slack_bot` |
 | `events` | array of string | Subscribed events |
 | `enabled` | boolean | Disabled webhooks get no new deliveries |
 | `secret_prefix` | string | First characters of the signing secret (`generic` only), to tell secrets apart |

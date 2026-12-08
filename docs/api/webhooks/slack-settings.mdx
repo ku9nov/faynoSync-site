@@ -1,0 +1,119 @@
+---
+title: Slack Bot Settings
+description: Save, read and remove the Slack bot token that faynoSync slack_bot webhooks post with. The token is checked with Slack on save and never returned.
+---
+
+# Slack Bot Settings
+
+`slack_bot` webhooks post to Slack with a bot token that belongs to the admin. These endpoints save, read and remove it. One token serves every `slack_bot` webhook on the admin's apps, including webhooks created by their [team users](/docs/team_based_auth).
+
+For creating the Slack app and choosing scopes, see [Slack bot](/docs/webhooks#slack-bot) in the webhooks guide.
+
+## Endpoints
+
+```
+GET    /settings/slack
+PUT    /settings/slack
+DELETE /settings/slack
+```
+
+## Authentication
+
+| Header | Value |
+|--------|-------|
+| `Authorization` | `Bearer <admin_jwt_token>` |
+| `Content-Type` | `application/json` (`PUT` only) |
+
+Admins only, with a JWT. Team users get `403 {"error":"Admin access required"}`, and CI/CD tokens get `403 {"error":"Admin JWT is required"}`.
+
+## Read the settings
+
+```bash
+curl --location 'http://localhost:9000/settings/slack' \
+--header 'Authorization: Bearer <admin_jwt_token>'
+```
+
+Without a saved token:
+
+```json
+{ "configured": false }
+```
+
+With one:
+
+```json
+{
+  "configured": true,
+  "team_id": "T0123ABCD",
+  "team_name": "Acme",
+  "bot_user_id": "U0456EFGH",
+  "bot_user_name": "faynosync",
+  "default_channel": "#releases",
+  "updated_at": "2026-12-08T09:12:44.103Z",
+  "updated_by": "admin"
+}
+```
+
+The token itself is never returned. It is stored encrypted with [`SECRETS_ENCRYPTION_KEY`](/docs/getting-started/env-overview#security-configuration); see [How secrets are stored](/docs/webhooks#how-secrets-are-stored).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `configured` | boolean | Whether a token is saved |
+| `team_id`, `team_name` | string | Slack workspace of the token |
+| `bot_user_id`, `bot_user_name` | string | The bot user that posts the messages |
+| `default_channel` | string | Channel the dashboard pre-fills for new `slack_bot` webhooks. Each webhook keeps its own `channel` |
+| `updated_at`, `updated_by` | string | Last change |
+
+## Save the settings
+
+```bash
+curl --location --request PUT 'http://localhost:9000/settings/slack' \
+--header 'Authorization: Bearer <admin_jwt_token>' \
+--header 'Content-Type: application/json' \
+--data '{
+  "token": "xoxb-...",
+  "default_channel": "#releases"
+}'
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `token` | string | Bot User OAuth Token, starting with `xoxb-`, at most 256 characters. Required the first time; leave it out to keep the saved token |
+| `default_channel` | string | `#name` or a channel ID (`C…`, `G…`). An empty string clears it; leaving it out keeps it |
+
+A new token is checked with Slack's `auth.test` before it is saved, and the workspace and bot user come from that answer. The response is the same object as `GET`.
+
+To change only the default channel, send `{"default_channel": "C0123456789"}`.
+
+### Error Responses
+
+| Status | Body | Cause |
+|--------|------|-------|
+| `400` | `{"error":"Invalid request body"}` | Not JSON |
+| `400` | `{"error":"token is required"}` | No token sent and none saved |
+| `400` | `{"error":"token is required: Slack bot token: a stored secret cannot be decrypted with SECRETS_ENCRYPTION_KEY; save the token again in Settings"}` | No token sent, and the saved one was encrypted under another key |
+| `400` | `{"error":"token must be a Slack bot token (xoxb-…), up to 256 characters, without spaces"}` | Not a bot token |
+| `400` | `{"error":"Slack rejected the token: invalid_auth"}` | Slack refused the token; the code after the colon is Slack's |
+| `400` | `{"error":"default_channel must be a Slack channel ID (C… or G…) or #name, up to 80 characters, without spaces"}` | Bad `default_channel` |
+| `403` | `{"error":"Admin access required"}` | Not an admin |
+| `502` | `{"error":"could not verify the token with Slack"}` | Slack could not be reached; nothing was saved |
+| `503` | `{"error":"SECRETS_ENCRYPTION_KEY is not set on the server; webhooks and the Slack bot need it to store their secrets"}` | `SECRETS_ENCRYPTION_KEY` is not set on the API; the token is not sent to Slack and nothing is saved |
+
+## Remove the settings
+
+```bash
+curl --location --request DELETE 'http://localhost:9000/settings/slack' \
+--header 'Authorization: Bearer <admin_jwt_token>'
+```
+
+```json
+{ "deleted": true }
+```
+
+`deleted` is `false` when no token was saved. The admin's `slack_bot` webhooks stay: their deliveries fail with `configure the Slack bot in Settings` until a token is saved again, and they cannot be enabled meanwhile. Disabling them still works.
+
+## Related
+
+- [Webhooks guide: Slack bot](/docs/webhooks#slack-bot)
+- [Create Webhook](/docs/api/webhooks/create) with `format: "slack_bot"`
+- [Migrate from the SLACK_* environment bot](/docs/webhooks#migrate-from-slack-env-bot)

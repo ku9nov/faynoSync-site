@@ -1,29 +1,31 @@
 ---
 sidebar_position: 11
 title: Webhooks for Releases, Crash Reports and TUF Failures
-description: Send faynoSync release, crash report and TUF failure events to Discord, Slack or your own HTTPS endpoint, with HMAC-SHA256 signatures, automatic retries and a delivery log.
+description: Send faynoSync release, crash report and TUF failure events to Discord, a Slack bot or incoming webhook, or your own HTTPS endpoint, with one edited message per version, HMAC-SHA256 signatures, retries and a delivery log.
 ---
 
 # Webhooks: Discord, Slack and Signed JSON Notifications
 
-faynoSync webhooks push events from your update server to the tools your team already watches. When a version is published, a new crash group appears, or TUF signing fails, faynoSync sends an HTTP `POST` to the URLs you configured for that app.
+faynoSync webhooks push events from your update server to the tools your team already watches. When a version is uploaded or published, a new crash group appears, or TUF signing fails, faynoSync sends the event to the destinations you configured for that app.
 
 Each app can have up to 10 webhooks, and each one picks its own events and format:
 
-- **Discord**: a ready-made embed for a Discord channel webhook.
-- **Slack**: a Block Kit message for a Slack incoming webhook.
+- **Discord**: an embed for a Discord channel webhook. Each version gets one message, edited as the version changes.
+- **Slack bot**: a Block Kit message posted with your Slack app's bot token to any channel the bot can reach. Like Discord, one message per version, edited in place.
+- **Slack incoming webhook**: a Block Kit message for a Slack incoming webhook URL. Slack cannot edit these, so every event posts a new message.
 - **Generic**: a versioned JSON payload for your own service, CI, or chat bot, signed with HMAC-SHA256.
 
-Deliveries are sent in the background, retried when the receiver is down, and recorded in a delivery log you can read from the dashboard or the [API](/docs/api/webhooks/webhooks-introduction).
+Discord and Slack messages link every artifact to its download URL. Deliveries are sent in the background, retried when the receiver is down, and recorded in a delivery log you can read from the dashboard or the [API](/docs/api/webhooks/webhooks-introduction).
 
 :::note
-Webhooks are configured per app. They are separate from the instance-wide Slack bot (`SLACK_ENABLE`, `SLACK_BOT_TOKEN`), which keeps working as before. See the [environment overview](/docs/getting-started/env-overview).
+Earlier versions had an instance-wide Slack bot configured with `SLACK_ENABLE`, `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`. It is removed: use a [Slack bot webhook](#slack-bot) per app instead, as described in [Migrate from the SLACK_* environment bot](#migrate-from-slack-env-bot).
 :::
 
 ## Events
 
 | Event | Sent when | Actor |
 |-------|-----------|-------|
+| `version.uploaded` | A file is uploaded to a version: a new version, another platform's artifact for an existing version ([`/upload`](/docs/api/apps/upload) or a [presigned upload](/docs/presigned-uploads)), or new files added with [`/apps/update`](/docs/api/apps/update-specific-version-app). Not available for Slack incoming webhooks | User who uploaded it |
 | `version.published` | A version is uploaded as published, or an unpublished version is published | User who uploaded or published it |
 | `version.unpublished` | A published version is unpublished | User who updated it |
 | `version.deleted` | A version is deleted (one event per deleted version) | User who deleted it |
@@ -35,7 +37,8 @@ Webhooks are configured per app. They are separate from the instance-wide Slack 
 A few rules worth knowing:
 
 - Publishing and unpublishing fire only on a real change. Saving an unpublished version as unpublished again sends nothing, and two concurrent requests cannot both announce the same change.
-- Adding artifacts to an existing version does not announce it again.
+- An upload that creates a published version sends both `version.uploaded` and `version.published`. Adding artifacts to an existing version sends `version.uploaded` again, never `version.published`.
+- Discord and Slack bot webhooks also refresh their message for changes they are not subscribed to; see [One message per version](#one-message-per-version).
 - Events for a report group that is already open are counted, not announced. Muted groups never reopen, so they never send `report_group.reopened`.
 - `tuf.bump.failed` is sent once per app while the failure continues, and again after 6 hours if it is still failing. It is reset as soon as a re-sign succeeds.
 - Successful TUF publishes are not sent.
@@ -43,11 +46,27 @@ A few rules worth knowing:
 ## Set up a webhook in the dashboard
 
 1. Open the app in the dashboard. The **Webhooks** section is under the report key and download tokens.
-2. Click **Add webhook**, give it a name, pick the format and paste the URL.
+2. Click **Add webhook**, give it a name and pick the format. Paste the URL, or for **Slack → Bot (token from Settings)** enter the channel.
 3. Select the events and save. For a generic webhook the signing secret is shown once: copy it into your receiver's secret store.
 4. Click the paper-plane button (**Send test**) to send a `ping` event. The result appears right away, and the delivery is also listed in the delivery log.
 
 The section is visible to admins and to [team users](/docs/team_based_auth) who have `edit` permission on apps and the app in their allowed list. A webhook created by a team user belongs to their admin.
+
+## One message per version
+
+Discord and Slack bot webhooks keep a single message for each version instead of posting one per event:
+
+- The first version event the webhook is subscribed to posts a message. Later uploads, publishing, unpublishing and deletion edit that same message.
+- The message shows the version as it is when the delivery is sent: published or not, critical, rollout percentage, changelog and artifacts.
+- Once a message exists, every later change of that version edits it, including changes the webhook is not subscribed to. Those deliveries appear in the delivery log as `version.updated`, and they only edit: they never post a new message. A webhook subscribed only to `version.published` posts when the version goes live, then edits the message when artifacts are added or the version is deleted.
+- A deleted version keeps its message, retitled `deleted` and without download links.
+- The reference to the message is kept in Redis for `WEBHOOKS_MESSAGE_TTL` after it is posted (default `24h`, see the [environment overview](/docs/getting-started/env-overview#webhooks-configuration)). After that, the next subscribed event posts a new message.
+- If someone deletes the message in Discord or Slack, the next subscribed event posts a new one.
+- Concurrent events for one version agree on a single message, also across several API replicas.
+
+Report group, TUF and test events post a new message every time. Slack incoming webhooks and generic webhooks get one delivery per subscribed event.
+
+The card colour follows the version: gray while unpublished, green when published, orange once deleted.
 
 ## Discord
 
@@ -62,11 +81,11 @@ curl --location 'http://localhost:9000/webhooks' \
   "name": "#releases",
   "url": "https://discord.com/api/webhooks/123456789012345678/abcDEF...",
   "format": "discord",
-  "events": ["version.published", "report_group.created", "tuf.bump.failed"]
+  "events": ["version.uploaded", "version.published", "report_group.created", "tuf.bump.failed"]
 }'
 ```
 
-A `version.published` event reaches Discord as this message:
+faynoSync posts to the webhook URL with `?wait=true`, so Discord returns the message ID, and edits the message with `PATCH <webhook URL>/messages/<id>`. A `thread_id` in the URL, for a forum channel or a thread, is kept for the edits. A published version looks like this:
 
 ```json
 {
@@ -74,13 +93,17 @@ A `version.published` event reaches Discord as this message:
   "allowed_mentions": { "parse": [] },
   "embeds": [
     {
-      "title": "myapp 1.4.0 published (stable)",
+      "title": "myapp 1.4.0 (stable)",
       "description": "Faster startup\nFixed tray icon on Linux",
       "color": 3066993,
       "fields": [
-        { "name": "Channel", "value": "stable", "inline": true },
+        { "name": "Published", "value": "yes", "inline": true },
         { "name": "Critical", "value": "no", "inline": true },
-        { "name": "Artifacts", "value": "windows/amd64 .exe\ndarwin/arm64 .dmg", "inline": false }
+        {
+          "name": "Artifacts",
+          "value": "[windows/amd64 .exe](https://downloads.example.com/myapp-admin/stable/windows/amd64/myapp-1.4.0.exe)\n[darwin/arm64 .dmg](https://downloads.example.com/myapp-admin/stable/darwin/arm64/myapp-1.4.0.dmg)",
+          "inline": false
+        }
       ],
       "footer": { "text": "version.published · by admin" },
       "timestamp": "2026-12-07T14:03:21Z"
@@ -89,36 +112,116 @@ A `version.published` event reaches Discord as this message:
 }
 ```
 
-`allowed_mentions` is always empty: changelogs and crash reasons come from outside, so text such as `@everyone` in them cannot ping your server. Long changelogs and error messages are cut to fit Discord's limits, and artifact lists show the first 10 entries.
+`allowed_mentions` is always empty: changelogs and crash reasons come from outside, so text such as `@everyone` in them cannot ping your server. Long changelogs and error messages are cut to fit Discord's limits.
+
+## Artifact links
+
+Version messages on Discord and Slack list each artifact as `platform/arch package`, linked to the artifact's download URL. Only `http` and `https` links are linked; anything else is shown as plain text. Up to 10 artifacts are listed, then `+N more`, and a line is never cut in the middle of a link. A deleted version shows the labels without links, because its files are gone.
 
 ## Slack
 
-In Slack, create an app (or open an existing one), turn on **Incoming Webhooks**, click **Add New Webhook to Workspace**, pick the channel and copy the URL. Create the faynoSync webhook with the `slack` format and that URL.
+faynoSync posts to Slack in two ways:
 
-The same event reaches Slack as Block Kit blocks, with `text` as the notification fallback:
+| | Slack bot (`slack_bot`) | Incoming webhook (`slack`) |
+|---|---|---|
+| Credential | One bot token per admin, saved in Settings | One webhook URL per channel |
+| Channel | The webhook's `channel`, any channel the bot can post to | Fixed by the URL |
+| Version messages | [One per version](#one-message-per-version), edited | A new message per event |
+| `version.uploaded` | Available | Not available |
+
+Both send the same Block Kit blocks, with `text` as the notification fallback. The footer shows the event time in each reader's own time zone. `&`, `<` and `>` in outside text are escaped, so a crash reason cannot inject `<!channel>` or a link.
+
+### Slack bot
+
+1. Create a Slack app at [api.slack.com/apps](https://api.slack.com/apps) (**From scratch**).
+2. Under **OAuth & Permissions → Bot Token Scopes**, add `chat:write`. Add `chat:write.public` too if the bot should post to public channels without being invited.
+3. Click **Install to Workspace** and copy the **Bot User OAuth Token** (`xoxb-...`).
+4. In the dashboard, open **Settings → Slack**, paste the token, optionally set a default channel, and save. faynoSync checks the token with Slack (`auth.test`) before saving it and shows the workspace and bot name.
+5. On the app page, click **Add webhook**, choose **Slack → Bot (token from Settings)**, enter the channel and pick the events.
+
+The channel is `#name` or a channel ID such as `C0123456789`. For a private channel, invite the bot first (`/invite @your-bot`); the channel ID is the most reliable value there. After you change a webhook's channel, the next subscribed event for a version posts a new message in the new channel; messages already posted stay where they are.
+
+The same setup with the API, as an admin:
+
+```bash
+curl --location --request PUT 'http://localhost:9000/settings/slack' \
+--header 'Authorization: Bearer <admin_jwt_token>' \
+--header 'Content-Type: application/json' \
+--data '{ "token": "xoxb-...", "default_channel": "#releases" }'
+
+curl --location 'http://localhost:9000/webhooks' \
+--header 'Authorization: Bearer <jwt_token>' \
+--header 'Content-Type: application/json' \
+--data '{
+  "app_id": "69259667351f660c2fd62d39",
+  "name": "#releases",
+  "format": "slack_bot",
+  "channel": "#releases",
+  "events": ["version.uploaded", "version.published", "version.deleted"]
+}'
+```
+
+A published version looks like this:
 
 ```json
 {
-  "text": "myapp 1.4.0 published (stable)",
+  "text": "myapp 1.4.0 (stable)",
   "blocks": [
-    { "type": "header", "text": { "type": "plain_text", "text": "myapp 1.4.0 published (stable)", "emoji": false } },
+    { "type": "header", "text": { "type": "plain_text", "text": "myapp 1.4.0 (stable)", "emoji": false } },
     {
       "type": "section",
       "fields": [
-        { "type": "mrkdwn", "text": "*Channel:*\nstable" },
-        { "type": "mrkdwn", "text": "*Critical:*\nno" },
-        { "type": "mrkdwn", "text": "*Artifacts:*\nwindows/amd64 .exe\ndarwin/arm64 .dmg" }
+        { "type": "mrkdwn", "text": "*Published*\nyes" },
+        { "type": "mrkdwn", "text": "*Critical*\nno" }
       ]
     },
-    { "type": "section", "text": { "type": "mrkdwn", "text": "Faster startup\nFixed tray icon on Linux" } },
-    { "type": "context", "elements": [{ "type": "mrkdwn", "text": "version.published · by admin" }] }
+    { "type": "divider" },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Artifacts*\n• <https://downloads.example.com/myapp-admin/stable/windows/amd64/myapp-1.4.0.exe|windows/amd64 .exe>\n• <https://downloads.example.com/myapp-admin/stable/darwin/arm64/myapp-1.4.0.dmg|darwin/arm64 .dmg>"
+      }
+    },
+    { "type": "section", "text": { "type": "mrkdwn", "text": "*Changelog*\nFaster startup\nFixed tray icon on Linux" } },
+    {
+      "type": "context",
+      "elements": [
+        { "type": "mrkdwn", "text": "version.published · by admin · <!date^1796652201^{date_short_pretty} at {time}|2026-12-07 14:03 UTC>" }
+      ]
+    }
   ]
 }
 ```
 
-`&`, `<` and `>` in outside text are escaped, so a crash reason cannot inject `<!channel>` or a link.
+How the token is handled:
 
-Discord and Slack webhook URLs work as passwords. After saving, the API and the dashboard show them with the last path segment masked (`https://discord.com/api/webhooks/123456789012345678/***`). To change one, paste the full new URL.
+- The token belongs to the admin: every `slack_bot` webhook on the admin's apps posts with it, including webhooks created by their [team users](/docs/team_based_auth).
+- Only admins can read or change **Settings → Slack**. Team users can create `slack_bot` webhooks on apps they may edit once their admin has saved a token.
+- The token is stored apart from user accounts, encrypted with `SECRETS_ENCRYPTION_KEY` (see [How secrets are stored](#how-secrets-are-stored)), and is never returned by the API or the dashboard. To change it, save a new one; to change only the default channel, leave the token empty.
+- Removing the token keeps the webhooks, but their deliveries fail with `configure the Slack bot in Settings`. They can be disabled, and cannot be enabled again until a token is saved.
+- Bot calls always go to `https://slack.com/api`, so there is no URL to validate.
+
+Slack's error code is kept in the delivery log, for example `slack: not_in_channel` or `slack: invalid_auth`. Rate limits and errors on Slack's side are retried; errors that need a change from you are not.
+
+### Slack incoming webhook
+
+In Slack, create an app (or open an existing one), turn on **Incoming Webhooks**, click **Add New Webhook to Workspace**, pick the channel and copy the URL. Create the faynoSync webhook with the `slack` format and that URL. In the dashboard, choose **Slack → Incoming webhook**.
+
+Every event posts a new message. Version messages are titled with the event, such as `myapp 1.4.0 published (stable)`, and have `Channel` and `Critical` fields and the artifact list; published versions add the changelog and, during a [staged rollout](/docs/rollout), the rollout percentage.
+
+Discord and Slack incoming webhook URLs work as passwords. After saving, the API and the dashboard show them with the last path segment masked (`https://discord.com/api/webhooks/123456789012345678/***`). To change one, paste the full new URL.
+
+## Migrate from the SLACK_* environment bot {#migrate-from-slack-env-bot}
+
+Earlier versions posted to one Slack channel for every app of the instance, configured with `SLACK_ENABLE`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL` and `SLACK_NOTIFICATION_TTL`. These variables are now ignored. To keep the messages:
+
+1. Run `faynoSync migrate up`.
+2. As each admin, save the same `xoxb-` token in **Settings → Slack**. The Slack app keeps its scopes.
+3. On each app that should post, add a **Slack bot** webhook with the old channel written as `#name` (or its ID), subscribed to `version.uploaded`, `version.published` and `version.deleted`.
+4. Remove the `SLACK_*` variables. If you had changed `SLACK_NOTIFICATION_TTL`, set `WEBHOOKS_MESSAGE_TTL` instead.
+
+Messages posted by the old bot are not edited by the new webhooks: the next event for such a version posts a new message.
 
 ## Generic JSON webhooks
 
@@ -348,9 +451,17 @@ The delivery log keeps each delivery with its payload, status (`pending`, `deliv
 
 Open it from the dashboard (history button on the webhook) or with [List Deliveries](/docs/api/webhooks/deliveries).
 
+## How secrets are stored
+
+Webhook URLs (a Discord or Slack incoming webhook URL is itself the credential), the signing secrets of generic webhooks and Slack bot tokens are encrypted in MongoDB with AES-256-GCM, under a key derived from the [`SECRETS_ENCRYPTION_KEY`](/docs/getting-started/env-overview#security-configuration) environment variable. A database dump or backup alone does not reveal them. The API never returns them: chat URLs are masked, a signing secret is shown once when it is created or rotated, and the Slack token not at all.
+
+- Set the key before saving the first webhook: without it, saving a URL, a signing secret or a Slack token returns `503` with `SECRETS_ENCRYPTION_KEY is not set on the server`.
+- Webhooks stay listed, editable and deletable while the key is missing; only their deliveries fail, and they are retried.
+- The key does not rotate on its own. If it is lost or replaced, paste each webhook URL again, rotate each signing secret (and update your receivers), and save the Slack bot token again. Until then deliveries fail with `cannot be decrypted with SECRETS_ENCRYPTION_KEY` and are not retried.
+
 ## Private networks and SSRF protection
 
-A webhook URL makes your faynoSync server send requests, so the destinations are restricted:
+A webhook URL makes your faynoSync server send requests, so the destinations of Discord, Slack incoming and generic webhooks are restricted:
 
 - Only `http` and `https`, no credentials in the URL, at most 2048 characters.
 - Loopback, private (RFC 1918), unique local IPv6 and CGNAT addresses are refused unless `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true` is set on the API.
@@ -372,12 +483,24 @@ Saving a URL whose host is a refused IP address or `localhost` returns `400`. A 
 | Deliveries fail with `redirects are not followed (status 301)` | The URL redirects, for example `http://` to `https://`. Use the final URL. |
 | Deliveries fail with `unexpected status 401` | Your receiver rejected the signature. Check the secret, and verify the raw body before parsing it. |
 | Deliveries to Discord or Slack fail with a `4xx` status | The webhook was removed or regenerated on their side, or the channel is gone. The response in the delivery log says which; paste a new URL. |
+| Slack bot deliveries fail with `slack: not_in_channel` | Invite the bot to the channel, or add the `chat:write.public` scope for public channels and reinstall the app. |
+| Slack bot deliveries fail with `slack: channel_not_found` | The channel name or ID is wrong, or it is a private channel the bot is not in. |
+| Slack bot deliveries fail with `slack: invalid_auth` or `slack: token_revoked` | The token no longer works. Save a new one in **Settings → Slack**. |
+| Deliveries fail with `configure the Slack bot in Settings` | The admin has no Slack bot token. Save one in **Settings → Slack**. |
+| Saving returns `503` with `SECRETS_ENCRYPTION_KEY is not set on the server` | Set [`SECRETS_ENCRYPTION_KEY`](/docs/getting-started/env-overview#security-configuration) on the API and restart it. |
+| Deliveries fail with `webhook URL: a stored secret cannot be decrypted with SECRETS_ENCRYPTION_KEY` | The key changed since the URL was saved. Edit the webhook and paste the URL again. |
+| Deliveries fail with `webhook signing secret: a stored secret cannot be decrypted ...` | The key changed. Rotate the secret and update your receiver. |
+| Deliveries fail with `Slack bot token: a stored secret cannot be decrypted ...` | The key changed. Save the token again in **Settings → Slack**. |
+| `version.uploaded` cannot be selected | The webhook is a Slack incoming webhook, which cannot edit its messages. Use the Slack bot mode. |
+| A new Discord or Slack message appears instead of an edit | The previous message was deleted, or it was posted longer ago than `WEBHOOKS_MESSAGE_TTL`. |
 | Nothing arrives for an event | Check that the webhook is enabled and subscribed to the event, then use **Send test** and read the delivery log. |
 | A Slack or Discord URL shows `***` | It is masked on purpose. Paste the full URL to replace it. |
 
 ## Related reading
 
 - [Webhooks API reference](/docs/api/webhooks/webhooks-introduction): create, update, test and inspect webhooks over HTTP.
+- [Slack Bot Settings API](/docs/api/webhooks/slack-settings): save, read and remove the Slack bot token.
+- [Presigned uploads](/docs/presigned-uploads): uploads that also send `version.uploaded`.
 - [Reports Management](/docs/api/reports/reports-introduction) and [Rollout Health Reports](/blog/rollout-health-reports): where `report_group.*` events come from.
 - [TUF API](/docs/api/tuf/tuf-introduction): the tasks behind `tuf.publish.failed` and `tuf.bump.failed`.
 - [Staged rollouts](/docs/rollout): the `rollout_percent` in version events.

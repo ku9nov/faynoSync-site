@@ -104,14 +104,14 @@ curl --location 'http://localhost:9000/webhooks/6935a1c2e4b0a1f2c3d4e5f6/deliver
 |-------|------|-------------|
 | `id` | string | Delivery ID, equal to `delivery_id` in the payload and the `X-FaynoSync-Delivery` header |
 | `webhook_id` | string | Webhook the delivery belongs to |
-| `event` | string | Event name |
+| `event` | string | Event name. `version.updated` is a refresh of a Discord or Slack bot version message, see [One message per version](/docs/webhooks#one-message-per-version) |
 | `status` | string | `pending` (waiting for the first attempt or a retry), `delivering` (an attempt is in progress), `succeeded`, `failed` |
 | `attempts` | integer | Attempts made so far, up to 6 |
 | `next_attempt_at` | string | When the next attempt is due; only while `pending` |
 | `attempt_log` | array | One entry per attempt: `at`, `status_code` (when the receiver answered), `error`, `duration_ms`, `response_snippet` (first 512 bytes of a failed response) |
 | `created_at` | string | When the event was queued |
 | `finished_at` | string | When the delivery succeeded or failed for good |
-| `payload` | object | The event envelope. For Discord and Slack webhooks this is the event data the message was rendered from, not the message itself |
+| `payload` | object | The event envelope. For Discord and Slack webhooks this is the event data, not the message itself; Discord and Slack bot version messages show the version as stored when the delivery was sent |
 
 ### Error Responses
 

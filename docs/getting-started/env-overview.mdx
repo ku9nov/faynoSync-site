@@ -17,13 +17,12 @@ To configure `FaynoSync`, you need to set the following environment variables. T
 | **Core** | `API_URL`, `STORAGE_DRIVER`, `PORT` |
 | **Storage** | `S3_*`, `GCS_*`, `MINIO_*` (deprecated) |
 | **Database** | `MONGODB_URL`, `MONGODB_URL_TESTS` |
-| **Security** | `API_KEY`, `JWT_SECRET`, `TRUSTED_PROXIES` |
+| **Security** | `API_KEY`, `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `TRUSTED_PROXIES` |
 | **Features** | `PERFORMANCE_MODE`, `ENABLE_TELEMETRY`, `MAX_BULK_DELETE_VERSIONS` |
 | **TUF** | `TUF_ENABLED`, `ONLINE_KEY_DIR` |
 | **Reports** | `REPORTS_ENABLED`, `REPORTS_*` |
 | **Redis** | `REDIS_*` |
-| **Slack** | `SLACK_*` |
-| **Webhooks** | `WEBHOOKS_ALLOW_PRIVATE_NETWORKS` |
+| **Webhooks** | `WEBHOOKS_ALLOW_PRIVATE_NETWORKS`, `WEBHOOKS_MESSAGE_TTL` |
 
 ---
 
@@ -150,6 +149,21 @@ Generate this key using `openssl rand -base64 32`.
 The API refuses to start when `JWT_SECRET` is empty or shorter than 32 bytes. It also logs a warning when the value starts with `insecure-dev-` (the public placeholder in the repository's env files) and refuses to start with it when `GIN_MODE=release`. Changing the secret signs out all users.
 
 **Example:** `JWT_SECRET=your_jwt_secret`
+
+</details>
+
+<details>
+<summary><strong>SECRETS_ENCRYPTION_KEY</strong></summary>
+
+Encrypts the secrets of [webhooks](/docs/webhooks) in MongoDB: receiver URLs (Discord and Slack URLs carry their token), signing secrets of `generic` webhooks, and [Slack bot tokens](/docs/api/webhooks/slack-settings). Each value is encrypted with AES-256-GCM under a key derived from this one and bound to its record, so a value copied into another webhook does not decrypt. It is not used for JWTs, CI/CD tokens or download tokens.
+
+Generate this key using `openssl rand -base64 32`. It must be at least 32 bytes.
+
+The server starts without it, but saving a webhook URL or signing secret (creating a webhook, changing its URL, rotating its secret) and saving a Slack bot token return `503` until it is set, and deliveries fail with a retry. A value shorter than 32 bytes stops the server on startup. A value starting with `insecure-dev-` logs a warning, and stops the server when `GIN_MODE=release`.
+
+Keep it with your other secrets and do not change it. Under another key the stored values cannot be decrypted: deliveries fail with `cannot be decrypted with SECRETS_ENCRYPTION_KEY`, each webhook URL and the Slack bot token have to be entered again, and each signing secret rotated. See [How secrets are stored](/docs/webhooks#how-secrets-are-stored).
+
+**Example:** `SECRETS_ENCRYPTION_KEY=your_secrets_encryption_key`
 
 </details>
 
@@ -351,46 +365,6 @@ Specifies which Redis database number to use. The default is 0.
 
 </details>
 
-### Slack Integration
-
-<details>
-<summary><strong>SLACK_ENABLE</strong></summary>
-
-Specifies whether Slack integration is enabled. If `SLACK_ENABLE=false`, no messages will be sent to Slack. The default is `false`.
-
-**Example:** `SLACK_ENABLE=true`
-
-</details>
-
-<details>
-<summary><strong>SLACK_BOT_TOKEN</strong></summary>
-
-The authentication token for the Slack bot used to access the API. It should be in the format xoxb-*.
-
-**Example:** `SLACK_BOT_TOKEN=xoxb-123456789012-1234567890123-abcdef123456`
-
-</details>
-
-<details>
-<summary><strong>SLACK_CHANNEL</strong></summary>
-
-Specifies the name of the Slack channel where messages will be sent.
-
-**Example:** `SLACK_CHANNEL=test-channel`
-
-</details>
-
-<details>
-<summary><strong>SLACK_NOTIFICATION_TTL</strong></summary>
-
-Configures how long Redis-backed Slack notification state is kept for a given app version.  
-Slack notifications reuse a single mutable message per app version across artifact create, update, and delete flows.
-
-**Default:** `24h`  
-**Example:** `SLACK_NOTIFICATION_TTL=24h`
-
-</details>
-
 ### Webhooks Configuration
 
 <details>
@@ -402,6 +376,20 @@ Allows [webhook](/docs/webhooks) receivers on loopback, private (RFC 1918), uniq
 **Example:** `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true`
 
 </details>
+
+<details>
+<summary><strong>WEBHOOKS_MESSAGE_TTL</strong></summary>
+
+How long a Discord or Slack bot webhook keeps editing the message it posted for a version, as a Go duration (`24h`, `90m`). The reference to the message is kept in Redis; after it expires, the next event for that version posts a new message. See [One message per version](/docs/webhooks#one-message-per-version). An invalid or non-positive value falls back to the default with a warning in the log.
+
+**Default:** `24h`  
+**Example:** `WEBHOOKS_MESSAGE_TTL=72h`
+
+</details>
+
+:::note
+The `SLACK_ENABLE`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL` and `SLACK_NOTIFICATION_TTL` variables of earlier versions are removed. The Slack bot token is saved per admin in **Settings → Slack**; see [Migrate from the SLACK_* environment bot](/docs/webhooks#migrate-from-slack-env-bot).
+:::
 
 ---
 
@@ -553,16 +541,13 @@ API_KEY=generated_api_key
 API_URL=http://localhost:9000
 ENABLE_PRIVATE_APP_DOWNLOADING=false
 JWT_SECRET=your_jwt_secret
+SECRETS_ENCRYPTION_KEY=your_secrets_encryption_key
 MONGODB_URL_TESTS=mongodb://root:password@127.0.0.1/faynosync_db_tests?authSource=admin
 PERFORMANCE_MODE=true
 REDIS_HOST=localhost
 REDIS_PORT=6379
 REDIS_PASSWORD=
 REDIS_DB=0
-SLACK_ENABLE=false
-SLACK_BOT_TOKEN=xoxb-*
-SLACK_CHANNEL=test-channel
-SLACK_NOTIFICATION_TTL=24h
 ENABLE_TELEMETRY=true
 MAX_BULK_DELETE_VERSIONS=10
 
@@ -588,6 +573,7 @@ REPORTS_RATE_LIMIT_PER_KEY_PER_MINUTE=100
 # Webhooks
 # =============================================================================
 WEBHOOKS_ALLOW_PRIVATE_NETWORKS=false
+WEBHOOKS_MESSAGE_TTL=24h
 ```
 
 For local development, copy `.env.example` from the repository root: it has every variable with a short description and working local values. Ensure that your environment variables are properly set before running the application to avoid misconfigurations.

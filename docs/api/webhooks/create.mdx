@@ -1,6 +1,6 @@
 ---
 title: Create Webhook
-description: Create a faynoSync webhook that sends release, report group and TUF failure events to Discord, Slack or a signed JSON endpoint.
+description: Create a faynoSync webhook that sends release, report group and TUF failure events to Discord, a Slack bot or incoming webhook, or a signed JSON endpoint.
 ---
 
 # Create Webhook
@@ -28,9 +28,10 @@ Requires `edit` permission on apps. See [Webhooks Management](/docs/api/webhooks
 |-------|------|----------|-------------|
 | `app_id` | string | ✅ | ID of the app |
 | `name` | string | ✅ | 1-100 characters |
-| `url` | string | ✅ | `http` or `https` URL of the receiver, at most 2048 characters, no credentials |
-| `format` | string | ✅ | `generic`, `discord` or `slack`. Cannot be changed later |
-| `events` | array of string | ✅ | At least one of `version.published`, `version.unpublished`, `version.deleted`, `report_group.created`, `report_group.reopened`, `tuf.publish.failed`, `tuf.bump.failed` |
+| `url` | string | ✅, except `slack_bot` | `http` or `https` URL of the receiver, at most 2048 characters, no credentials. Not allowed for `slack_bot` |
+| `channel` | string | `slack_bot` only | Slack channel as `#name` or a channel ID (`C…`, `G…`), up to 80 characters, no spaces |
+| `format` | string | ✅ | `generic`, `discord`, `slack` or `slack_bot`. Cannot be changed later |
+| `events` | array of string | ✅ | At least one of `version.uploaded`, `version.published`, `version.unpublished`, `version.deleted`, `report_group.created`, `report_group.reopened`, `tuf.publish.failed`, `tuf.bump.failed`. `version.uploaded` is not accepted for `slack` |
 | `enabled` | boolean | | Defaults to `true` |
 
 ## Example Request
@@ -71,6 +72,18 @@ curl --location 'http://localhost:9000/webhooks' \
 }
 ```
 
+A `slack_bot` webhook needs a Slack bot token saved by the app's admin in [Slack Bot Settings](/docs/api/webhooks/slack-settings); its request body has `channel` instead of `url`:
+
+```json
+{
+  "app_id": "69259667351f660c2fd62d39",
+  "name": "#releases",
+  "format": "slack_bot",
+  "channel": "#releases",
+  "events": ["version.uploaded", "version.published", "version.deleted"]
+}
+```
+
 `secret` is present only for `generic` webhooks. Store it in your receiver's secret manager and use it to [verify signatures](/docs/webhooks#verify-the-signature). It cannot be read again; [rotate it](/docs/api/webhooks/rotate-secret) if it is lost.
 
 The `webhook` fields are described in [List Webhooks](/docs/api/webhooks/list#webhook-fields).
@@ -79,7 +92,12 @@ The `webhook` fields are described in [List Webhooks](/docs/api/webhooks/list#we
 
 | Status | Example body | Cause |
 |--------|--------------|-------|
-| `400` | `{"error":"invalid webhook: format must be one of generic, discord, slack"}` | Unknown format |
+| `400` | `{"error":"invalid webhook: format must be one of generic, discord, slack, slack_bot"}` | Unknown format |
+| `400` | `{"error":"invalid webhook: version.uploaded needs the Slack bot mode, an incoming webhook cannot edit its messages"}` | `version.uploaded` on a `slack` webhook |
+| `400` | `{"error":"configure the Slack bot in Settings"}` | `slack_bot` webhook while the admin has no Slack bot token |
+| `400` | `{"error":"a slack_bot webhook has no url, set channel instead"}` | `url` sent for `slack_bot` |
+| `400` | `{"error":"channel is only for slack_bot webhooks"}` | `channel` sent for another format |
+| `400` | `{"error":"invalid webhook: channel must be a Slack channel ID (C… or G…) or #name, up to 80 characters, without spaces"}` | Bad or missing `channel` |
 | `400` | `{"error":"invalid webhook: unknown event \"version.created\""}` | Unknown event, or `ping` |
 | `400` | `{"error":"invalid webhook: at least one event is required"}` | Empty `events` |
 | `400` | `{"error":"invalid webhook: name must be 1-100 characters"}` | Empty or long name |
@@ -88,5 +106,6 @@ The `webhook` fields are described in [List Webhooks](/docs/api/webhooks/list#we
 | `400` | `{"error":"an app can have at most 10 webhooks"}` | Limit reached |
 | `403` | `{"error":"you don't have access to this app"}` | Team user without access to the app |
 | `404` | `{"error":"app_name not found in apps_meta collection"}` | App does not exist or belongs to another account |
+| `503` | `{"error":"SECRETS_ENCRYPTION_KEY is not set on the server; webhooks and the Slack bot need it to store their secrets"}` | `SECRETS_ENCRYPTION_KEY` is not set on the API; nothing was saved |
 
 A hostname is not resolved when the webhook is saved. If it resolves to a refused address, deliveries fail with `destination address is not allowed`; see [Private networks and SSRF protection](/docs/webhooks#private-networks-and-ssrf-protection).

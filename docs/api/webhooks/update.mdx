@@ -1,6 +1,6 @@
 ---
 title: Update Webhook
-description: Change the name, URL, subscribed events or enabled state of a faynoSync webhook.
+description: Change the name, URL or Slack channel, subscribed events or enabled state of a faynoSync webhook.
 ---
 
 # Update Webhook
@@ -27,9 +27,10 @@ Requires `edit` permission on apps. See [Webhooks Management](/docs/api/webhooks
 | Field | Type | Description |
 |-------|------|-------------|
 | `name` | string | 1-100 characters |
-| `url` | string | New receiver URL, validated like on [create](/docs/api/webhooks/create). For Discord and Slack send the full URL, not the masked one |
+| `url` | string | New receiver URL, validated like on [create](/docs/api/webhooks/create). For Discord and Slack send the full URL, not the masked one. Not allowed for `slack_bot` |
+| `channel` | string | New Slack channel of a `slack_bot` webhook, `#name` or a channel ID |
 | `events` | array of string | Replaces the subscribed events; at least one |
-| `enabled` | boolean | `false` stops new deliveries. Deliveries already queued are recorded as failed instead of sent |
+| `enabled` | boolean | `false` stops new deliveries. Deliveries already queued are recorded as failed instead of sent. A `slack_bot` webhook can stay or become enabled only while its admin has a Slack bot token |
 | `format` | string | Accepted only if it equals the current format. To switch formats, create a new webhook |
 
 ## Example Request
@@ -72,6 +73,10 @@ curl --location --request PATCH 'http://localhost:9000/webhooks/6935a1d9e4b0a1f2
 | `400` | `{"error":"Invalid webhook ID format"}` | `:id` is not an ID |
 | `400` | `{"error":"format cannot be changed; create a new webhook instead"}` | `format` differs from the current one |
 | `400` | `{"error":"nothing to update"}` | Empty body |
+| `400` | `{"error":"configure the Slack bot in Settings"}` | Saving an enabled `slack_bot` webhook while the admin has no Slack bot token; disabling it still works |
+| `400` | `{"error":"a slack_bot webhook has no url, set channel instead"}` | `url` sent for `slack_bot` |
+| `400` | `{"error":"channel is only for slack_bot webhooks"}` | `channel` sent for another format |
 | `400` | `{"error":"invalid webhook: at least one event is required"}` | Empty `events`; other validation errors as on [create](/docs/api/webhooks/create#error-responses) |
 | `403` | `{"error":"you don't have access to this app"}` | Team user without access to the app |
 | `404` | `{"error":"webhook not found"}` | No such webhook, or it belongs to another account |
+| `503` | `{"error":"SECRETS_ENCRYPTION_KEY is not set on the server; webhooks and the Slack bot need it to store their secrets"}` | `url` sent while `SECRETS_ENCRYPTION_KEY` is not set on the API; nothing was saved. Changes without `url` still work |

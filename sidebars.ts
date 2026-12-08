@@ -209,6 +209,7 @@ const sidebars: SidebarsConfig = {
             'api/webhooks/rotate-secret',
             'api/webhooks/test',
             'api/webhooks/deliveries',
+            'api/webhooks/slack-settings',
           ],
         },
       ],
