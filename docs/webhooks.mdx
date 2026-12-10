@@ -430,7 +430,7 @@ To check your implementation, this input must give this signature:
 
 | Input | Value |
 |-------|-------|
-| Secret | `whsec_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` |
+| Secret | `whsec_` followed by `0123456789abcdef` repeated four times (64 hex characters) |
 | `X-FaynoSync-Timestamp` | `1765116201` |
 | Body | `{"event":"ping"}` |
 | `X-FaynoSync-Signature` | `sha256=c28eaa85f396f31cf9c8185c588b2d85f33bf284204a55a87b8152a443cc701b` |
