@@ -34,6 +34,10 @@ Caching cannot weaken verification: a client never accepts a timestamp older tha
 
 TUF verification happens on the **client application**. Your app must be configured to consume TUF metadata and verify updates before applying them. Refer to the [TUF documentation](https://theupdateframework.io/) and the go-tuf client usage to learn how to configure your application for secure update verification.
 
+## Failure alerts
+
+TUF publishing and the scheduled re-signing of online roles run in the background, so a failure there does not reach the request that started it. Subscribe a [webhook](/docs/webhooks) to `tuf.publish.failed` (adding or removing artifacts in TUF metadata failed) and `tuf.bump.failed` (online roles could not be re-signed before they expire) to get alerted in Discord, Slack or your own endpoint.
+
 The following API endpoints allow you to manage TUF bootstrap, metadata, configuration, and publishing within FaynoSync.
 
 ## TUF endpoints

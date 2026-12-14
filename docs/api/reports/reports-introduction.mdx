@@ -75,6 +75,10 @@ A new event on a `resolved` group automatically flips it back to `open` and clea
 
 Status, tags, and note are set through the [Update Report Group](/docs/api/reports/update-group) endpoint, and groups can be permanently removed with [Delete Report Group](/docs/api/reports/delete-group).
 
+### Notifications
+
+To hear about new failures without polling, subscribe a [webhook](/docs/webhooks) to `report_group.created` (a new group appeared) and `report_group.reopened` (a resolved group got a new event). Both can post straight to a Discord or Slack channel.
+
 ## Privacy boundary
 
 Reports avoid user identity by design. Allowed dimensions are app name, version, channel, platform, arch, event type, reason, an anonymous `X-Device-ID` (used only for rate limits and dedup, never stored in report documents or the hash), and optional technical details in a blob. Stripping secrets and personal data from `details` is the responsibility of the client/SDK.

@@ -34,6 +34,8 @@ One of FaynoSync's key strengths is its flexibility and user control. Users can 
 
 - **[Staged Rollouts](./rollout)**: Ship each version to a controlled percentage of your fleet with deterministic, sticky client-side bucketing, then ramp to 100% — with real adoption tracked on the dashboard against the configured target.
 
+- **[Webhooks](./webhooks)**: Send release, crash report and TUF failure events to Discord, Slack or your own endpoint, signed with HMAC-SHA256, with retries and a delivery log.
+
 - **[Required Intermediate Builds](./intermediate_build)**: Enforce specific update paths for breaking changes and critical updates, ensuring safe and controlled application upgrades.
 
 - **Multi-Cloud Storage**: Seamless integration with AWS S3, Garage (S3-compatible), Digital Ocean Spaces, and GCP Cloud Storage for maximum flexibility and reliability. MinIO remains available for backward compatibility but is deprecated for new setups.

@@ -84,6 +84,13 @@ const apiCategories: ApiCategory[] = [
     color: '#F97316',
     href: '/docs/api/reports/reports-introduction',
   },
+  {
+    title: 'Webhooks',
+    description: 'Send release, report group and TUF failure events to Discord, Slack or signed JSON endpoints',
+    icon: '⇄',
+    color: '#14B8A6',
+    href: '/docs/api/webhooks/webhooks-introduction',
+  },
 ];
 
 export default function ApiCardList(): JSX.Element {
