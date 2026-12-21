@@ -26,6 +26,7 @@ const llmsRootContent = `## Key facts
 - Critical updates and private apps (private bucket, download tokens, short-lived signed URLs).
 - TUF-inspired signed metadata with threshold signatures, expiration and rollback protection.
 - Telemetry (version adoption, platforms, active users) and crash / failed-update / failed-install reports grouped for triage.
+- Per-app webhooks for release, crash report group and TUF failure events: Discord, Slack bot or incoming webhook, or HMAC-signed JSON.
 - Team-based authorization and scoped CI tokens; CLI, GitHub Action and Jenkins integration for uploads.
 - Performance mode (Redis cache), edge-first delivery with S3 response cache, presigned uploads for large builds.
 - Official JavaScript/TypeScript and Go SDKs.
@@ -151,6 +152,7 @@ const config: Config = {
           'docs/rollout.mdx',
           'docs/intermediate_build.mdx',
           'docs/telemetry.mdx',
+          'docs/webhooks.mdx',
           'docs/team_based_auth.mdx',
           'docs/sdk/intro.mdx',
           'docs/sdk/**',
