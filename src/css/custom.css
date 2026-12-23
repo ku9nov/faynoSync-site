@@ -1716,9 +1716,11 @@
   border-radius: 12px;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  overflow: hidden;
+  overflow-x: auto;
   margin: 1.5rem 0;
-  display: inline-table;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .theme-doc-markdown th {

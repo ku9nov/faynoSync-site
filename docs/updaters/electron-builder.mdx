@@ -51,13 +51,17 @@ curl -X POST --location 'http://localhost:9000/upload' \
 
 `electron-updater` updates macOS apps from the `.zip` and uses `.zip.blockmap` for differential downloads; the `.dmg` is for first installs from your download page (see [`/apps/latest`](../api/info/fetch-latest-build)). The `.dmg.blockmap` is not used, but uploading it is harmless — several `.blockmap` files per platform and architecture are accepted.
 
-Files are then organized as:
+Files are then organized per version, so the `*.yml` and the installer it lists share one folder:
 
 ```
-/updater/myapp/stable/windows/amd64/0.0.1/
+electron-builder/myapp-admin/0.0.1/stable/windows/amd64/
 ├── myapp.exe
 └── latest.yml
 ```
+
+## Private apps
+
+For a [private app](../private-apps), `/checkVersion` returns links in the form `{API_URL}/download/electron-builder/{app}-{owner}/{version}/{channel}/{platform}/{arch}/{file}`. Set the download token in `autoUpdater.requestHeaders` and pass `useMultipleRangeRequest: false` to `setFeedURL`, otherwise differential downloads fall back to full ones. See [Private apps](../private-apps#electron-builder).
 
 ## Related reading
 

@@ -149,6 +149,15 @@ Velopack packages can be bound to FaynoSync's [TUF root of trust](../api/tuf/tuf
 
 Set **publish = false** on a version and the next feed regeneration removes it. Clients then resolve the highest still-published version as the target — an effective rollback/revocation without touching files.
 
+## Private apps
+
+A [private app](../private-apps) keeps its feed in the private bucket, so both modes go through the API and the client sends the download token on every request:
+
+- **Static feed:** `UPDATE_URL` is `{API_URL}/download/velopack/{owner}/{app}/{platform}/{arch}`. No intermediate stepping, `404` without a valid token.
+- **API feed:** `UPDATE_URL` is `{API_URL}/velopack/{owner}/{app}/{platform}/{arch}`. Intermediate stepping works, `vpk --packId` must equal the app name, and a request without a valid token gets an empty feed.
+
+Pack with `vpk --channel` equal to the FaynoSync channel of the version; a private app rejects a feed named for another channel with `400`. See [Private apps](../private-apps#velopack) for the client code in Python and C#.
+
 ## Limitations
 
 - **`critical` is not understood by the stock client** — Velopack always installs the latest available version. Urgency is an application-level UX concern; the server can surface a marker, but enforcement lives in your app code.

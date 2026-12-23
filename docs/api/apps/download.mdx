@@ -7,13 +7,18 @@ description: Download a private FaynoSync artifact through GET /download with a 
 
 Artifacts of a [private app](./create) live in the private bucket and are never served by a public URL. Their links point to the API instead — `{API_URL}/download?key=<key>` — and this endpoint decides whether the caller may have the file. If so, it answers with a short-lived signed URL.
 
+The same endpoint serves the private update feeds of `electron-builder`, `velopack` and `sparkle`; see [Private apps](../../private-apps).
+
 Access is decided **per app**, by its `download_mode`, which is set on [create](./create) and can be changed on [update](./update-app).
 
 ## Endpoint
 
 ```
-GET /download
+GET /download?key=<key>
+GET /download/<key>
 ```
+
+Both forms take the same object key and behave the same. Feed updaters need the path form, because they build the URLs of other files relative to the feed URL: electron-updater reads `latest*.yml`, the installer and the blockmaps from one folder, and Velopack appends package names to its `UPDATE_URL`. In the path form the query string is ignored, so parameters that updaters append (for example `noCache`) do not change the key.
 
 ## Authentication
 
@@ -24,8 +29,8 @@ The endpoint is public; access depends on the app's `download_mode` and on the c
 | `X-Download-Token` | `fnd_…` [download token](./download-tokens-regenerate) of the app and channel | Conditional |
 | `Authorization` | `Bearer <jwt_token>` | Conditional |
 
-| `download_mode` | Who gets the file |
-|-----------------|-------------------|
+| Download mode | Who gets the file |
+|---------------|-------------------|
 | `unlisted` | Anyone who knows the key. |
 | `strict` | A request with the download token of the artifact's app and channel, or a JWT of the owning admin or of a team user with the `download` permission and access to the app and channel. |
 
@@ -35,7 +40,7 @@ A JWT with access works in both modes. CI/CD tokens (`fns_…`) are not accepted
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `key` | string | ✅ | URL-encoded object key from the artifact link |
+| `key` | string | Query form only | URL-encoded object key from the artifact link |
 
 ## Example Requests
 
@@ -43,6 +48,13 @@ A JWT with access works in both modes. CI/CD tokens (`fns_…`) are not accepted
 
 ```bash
 curl -X GET --location 'http://localhost:9000/download?key=secondapp-admin%2Fstable%2Flinux%2Famd64%2Fsecondapp-0.0.1.deb' \
+--header 'X-Download-Token: fnd_<token>'
+```
+
+### Path form (`strict` app)
+
+```bash
+curl -X GET --location 'http://localhost:9000/download/electron-builder/secondapp-admin/0.0.1/stable/darwin/arm64/latest-mac.yml' \
 --header 'X-Download-Token: fnd_<token>'
 ```
 
@@ -87,8 +99,8 @@ A denied request gets exactly the same answer as a key that does not exist, so t
 
 - The signed URL expires after 15 minutes
 - URL encoding is required for the `key` parameter
-- Only keys of artifacts that belong to a private app resolve; any other key returns `404`
+- Only keys of artifacts that belong to a private app resolve; any other key returns `404`. An uploaded feed file is an artifact too, so the feed of a private app resolves under the channel of the version it was uploaded with
 - A download token is scoped to one app and one channel: a token for `beta` does not open an artifact in `stable`
 - Clients of a `strict` app must send the same header on [update checks](../info/latest) too, not only on `/download`
-- If your HTTP client follows the redirect, do not forward `X-Download-Token` to the storage host
+- If your HTTP client follows the redirect, do not forward `X-Download-Token` to the storage host. Feed updaters follow the redirect themselves and may forward it; see [where the token travels](../../private-apps#where-the-token-travels)
 - `ENABLE_PRIVATE_APP_DOWNLOADING` no longer controls this endpoint; it only sets the default `download_mode` for new private apps (see [environment variables](../../getting-started/env-overview))

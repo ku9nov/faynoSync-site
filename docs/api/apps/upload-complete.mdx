@@ -82,7 +82,7 @@ The upload stays open after a `422`: re-run the failed PUTs while their URLs are
 | `401` | Missing or invalid token |
 | `403` | The CI/CD token has no access to the app, or the app, channel, platform or architecture is no longer in the [team user's](/docs/team_based_auth) allowed lists. Access is checked again at complete, before any file is moved |
 | `404` | Unknown `upload_id`, an upload started by another user, an upload whose pending record expired (URL lifetime + 90 minutes, 2 hours by default), or one that was already completed |
-| `409` | The app was switched between private and public after init, or an artifact with the same app, version, platform, architecture and extension was uploaded after init — start a new upload |
+| `409` | The app was switched between private and public after init, or an artifact with the same app, version, platform, architecture and extension was uploaded after init, or another version of a private app stored a file under the same key after init — start a new upload |
 | `422` | A file was not uploaded, or its size or MD5 in storage differs from the manifest |
 | `501` | The configured storage driver does not support presigned uploads |
 

@@ -44,10 +44,14 @@ curl -X POST --location 'http://localhost:9000/upload' \
 Files are then organized as:
 
 ```
-/updater/myapp/stable/windows/amd64/0.0.1/
+squirrel_windows/myapp-admin/0.0.1/stable/windows/amd64/
 ├── myapp.exe
 └── RELEASES
 ```
+
+## Not available for private apps
+
+Squirrel.Windows cannot add a header to its requests, so it can never send a download token and read a private feed. A [private app](../private-apps) rejects `squirrel_windows` uploads with `400`. For a private Windows app use [electron-builder](./electron-builder.mdx) (NSIS) or [Velopack](./velopack.mdx).
 
 ## Related reading
 

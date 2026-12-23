@@ -59,6 +59,19 @@ def build_update_url():
 
 `detect_platform()` / `detect_arch()` map Python's OS/machine names to the platform and arch values faynoSync expects, so the URL resolves to the right per-`(platform, arch)` feed. The channel is baked into the package at `vpk pack --channel` and appears only in the feed file name.
 
+### Private apps
+
+For a [private app](../private-apps) in `strict` mode, set `FAYNOSYNC_DOWNLOAD_TOKEN` to the download token of the channel. The app then passes it as a header to `HttpSource` (requires Velopack 1.2.161 or later):
+
+```python
+http = None
+if DOWNLOAD_TOKEN:
+    http = velopack.HttpOptions(Headers=[velopack.HttpHeader("X-Download-Token", DOWNLOAD_TOKEN)], TimeoutMilliseconds=0)
+um = velopack.UpdateManager(velopack.HttpSource(url, http), opts)
+```
+
+Point the app at the API: `ASK_API=true` for the API feed (pack with `--packId` equal to the app name), or `UPDATE_URL={API_URL}/download/velopack/{owner}/{app}/{platform}/{arch}` for the static feed from the private bucket. The repo also has a C# version of the client in [`csharp/`](https://github.com/ku9nov/faynoSync-velopack-p3-example/tree/main/csharp) that adds the header through a custom `HttpClientFileDownloader`.
+
 ## TUF verification (optional)
 
 When `TUF_ENABLED=true`, each artifact's SHA256/size is bound to a TUF-signed target before applying. Any mismatch — or an unsigned target once TUF is on — aborts the update:

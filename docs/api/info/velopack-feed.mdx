@@ -97,12 +97,16 @@ When there are no published velopack releases for the tuple, or the feed can't b
 
 ### Package redirect (302)
 
-A `.nupkg` request on this route redirects to the package's public storage link:
+A `.nupkg` request on this route redirects to the package's storage link (for a private app, a signed URL that expires after 15 minutes):
 
 ```
 GET /velopack/admin/HelloVelopack/darwin/arm64/HelloVelopack-1.0.1-nightly-full.nupkg
 → 302 Found  (Location: <storage link>)
 ```
+
+## Private apps
+
+For a private app in `strict` mode, send the [download token](../apps/download-tokens-regenerate) of the channel in `X-Download-Token` on the feed and package requests. Without a valid token the feed is `200` with `{"Assets":[]}` and a package request is `404`, the same answers as for an app that does not exist. The stock client sends `id` with its package id, so pack with `vpk --packId` equal to the app name. See [Private apps](../../private-apps#velopack) for the client code and the static feed alternative.
 
 ## Configuration Requirements
 
