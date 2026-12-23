@@ -28,12 +28,12 @@ The request uses `multipart/form-data` format with the following fields:
 | `id` | string | ✅ | Unique identifier of the specific version of application |
 | `app_name` | string | ✅ | Name of the application to which the artifact belongs |
 | `version` | string | ✅ | Current version of the application |
-| `artifacts_to_delete` | array | ✅ | Array of identifiers of the artifacts to be deleted (e.g., `["0", "1"]`) |
+| `artifacts_to_delete` | array | ✅ | Positions of the artifacts in the version's artifact list, as strings counted from `"0"` (e.g., `["0", "1"]`) |
 
 ## Example Request
 
 ```bash
-curl --location 'http://localhost:9000/apps/update' \
+curl --location 'http://localhost:9000/artifact/delete' \
 --header 'Authorization: Bearer <jwt_token>' \
 --form 'data="{\"id\":\"653a5e4f51ce5114611f5abb\", \"app_name\":\"secondapp\", \"version\":\"0.0.1\", \"artifacts_to_delete\":[\"0\"]}"'
 ```
@@ -52,10 +52,23 @@ curl --location 'http://localhost:9000/apps/update' \
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `deleteSpecificArtifactResult` | boolean | Indicates whether the artifacts were successfully deleted |
+| `deleteSpecificArtifactResult` | boolean | `true` when the artifacts were deleted; `false` when no version matches `id`, `app_name` and `version` |
+
+### Error Responses
+
+| Status | When |
+|--------|------|
+| `400` | `data` is missing or invalid, `id` is not a valid ID, or an index is outside the version's artifact list (`artifact index is outside the version's artifact list`) |
+| `401` | Missing or invalid token |
+| `403` | A [team user](/docs/team_based_auth) without access to the app |
+| `409` | The artifact is signed with TUF, or it is the update feed of a [private app](../../private-apps) |
+| `500` | A database error |
+
+A request with one refused artifact deletes nothing, including the other artifacts it names.
 
 ## Notes
 
-- Artifact identifiers are typically numeric strings representing the position/index of the artifact
-- You can delete multiple artifacts in a single request by including multiple identifiers in the array
+- You can delete several artifacts in one request. All positions refer to the list as it is stored before the request, so deleting one artifact does not shift the others
+- An artifact signed with TUF returns `409` with `the artifact is signed with TUF; unsign it before deleting it`. [Remove its TUF signature](/docs/api/tuf/delete_artifact) first
+- The feed of a private app returns `409` with `the update feed of a private app cannot be deleted on its own; delete the version instead`. To remove it, [delete the version](./delete-specific-version-app)
 - This operation is irreversible - deleted artifacts cannot be recovered

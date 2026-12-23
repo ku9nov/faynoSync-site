@@ -233,6 +233,7 @@ const sidebars: SidebarsConfig = {
     'presigned-uploads',
     'performance',
     'edge',
+    'private-apps',
     'team_based_auth',
     'telemetry',
     'rollout',

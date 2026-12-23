@@ -238,7 +238,7 @@ Repeat for the private bucket.
 
 ## Private apps
 
-Presigned uploads work for [private apps](/docs/api/apps/create). Files are staged and stored in the private bucket, and artifact links point to [`/download`](/docs/api/apps/download) exactly as with a regular upload. The same updater restrictions apply: `velopack`, `sparkle`, `electron-builder` and `squirrel_windows` are rejected for private apps. If an app is switched between private and public while an upload is open, `complete` returns `409` and the upload has to be started again.
+Presigned uploads work for [private apps](/docs/api/apps/create). Files are staged and stored in the private bucket, and artifact links point to [`/download`](/docs/api/apps/download) exactly as with a regular upload. The same updater rules apply: `squirrel_windows` is rejected for private apps, and a `velopack` feed must be named for the version's channel (see [Private apps](/docs/private-apps)). If an app is switched between private and public while an upload is open, `complete` returns `409` and the upload has to be started again.
 
 ## Security notes
 

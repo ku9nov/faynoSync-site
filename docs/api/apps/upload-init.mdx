@@ -120,11 +120,11 @@ curl -X PUT -H 'Content-Length: <...>' -H 'Content-Md5: <...>' --upload-file MyA
 
 | Status | When |
 |--------|------|
-| `400` | Invalid `data` or `files`; a file name with a path; duplicate names; a missing `md5`; a digest that is not hex of the right length; `length` above 5 GiB or negative; a feed file in the manifest or a non-feed file inline; updater file rules not met; an updater that private apps do not support; two files that would share an extension or storage key |
+| `400` | Invalid `data` or `files`; a file name with a path; duplicate names; a missing `md5`; a digest that is not hex of the right length; `length` above 5 GiB or negative; a feed file in the manifest or a non-feed file inline; updater file rules not met; an updater that private apps do not support; a `velopack` feed of a private app that is not named for the version's channel; two files that would share an extension or storage key |
 | `401` | Missing or invalid token |
 | `403` | The CI/CD token has no access to the app, or the app, channel, platform or architecture is not in the [team user's](/docs/team_based_auth) allowed lists |
 | `404` | The app does not exist |
-| `409` | An artifact with this app, version, platform, architecture and extension already exists (for `.nupkg`, `.delta` and `.blockmap`: one stored under the same key), or the version already exists in another channel (the channel of a version cannot be changed) |
+| `409` | An artifact with this app, version, platform, architecture and extension already exists (for `.nupkg`, `.delta` and `.blockmap`: one stored under the same key), or the version already exists in another channel (the channel of a version cannot be changed), or another version of a private app already stores a file under the same key (a Velopack package or Sparkle archive with the same name) |
 | `501` | The configured storage driver does not support presigned uploads (MinIO). Use [`POST /upload`](./upload) |
 
 ## Notes

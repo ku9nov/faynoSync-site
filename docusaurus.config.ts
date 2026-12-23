@@ -153,6 +153,7 @@ const config: Config = {
           'docs/intermediate_build.mdx',
           'docs/telemetry.mdx',
           'docs/webhooks.mdx',
+          'docs/private-apps.mdx',
           'docs/team_based_auth.mdx',
           'docs/sdk/intro.mdx',
           'docs/sdk/**',

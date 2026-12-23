@@ -89,6 +89,14 @@ faynosync upload \
 
 faynoSync [materializes](../updaters/sparkle.mdx#the-materialized-feed) the appcast at `sparkle/{owner}/{app}/{platform}/{arch}/appcast.{channel}.xml`, overlaying `publish`, `critical`, `changelog`, and `pubDate` while preserving every `edSignature` byte-for-byte. The app's `SparkleFeedBaseURL` in `Info.plist` points at that public bucket, so the next check picks up the new version.
 
+For a [private app](../private-apps), the appcast is served through the API. Build with the download token and the API as the feed base:
+
+```bash
+DOWNLOAD_TOKEN=fnd_<token> FEED_BASE_URL=http://localhost:9000/download make build
+```
+
+`scripts/build.sh` writes the token into `FaynoSyncDownloadToken` in `Info.plist`, and the app sets it in `SPUUpdater.httpHeaders`. A build made without the token gets `404` on the appcast, and Sparkle shows "Update Error!".
+
 ## Failure reports (optional)
 
 There is no SDK, so the app talks to faynoSync's [reports](../api/reports/ingest) endpoint with plain HTTP. Set `FaynoSyncReportKey` in `Info.plist` and the app POSTs demo failure events (random type and reason, every 60 seconds) to `/reports/ingest` — fire-and-forget, never blocking the update. Replace them with your real failure events in your own app (see [`Sources/Reporter.swift`](https://github.com/ku9nov/faynoSync-sparkle-example/blob/main/Sources/Reporter.swift)).

@@ -33,6 +33,8 @@ Each updater has its own reference page:
 | `electron-builder` | Electron Builder update mechanism | Electron applications using electron-builder | Yes (`*.yml`) | None |
 | `tauri` | Tauri update mechanism | Tauri applications with built-in updater | No | Requires `signature` field |
 
+[Private apps](../private-apps.mdx) work with every updater except `squirrel_windows`, which cannot send a download token. Their feeds stay in the private bucket and are served through the API.
+
 :::info
 More updaters will be added as FaynoSync continues to evolve as a universal update platform.
 :::

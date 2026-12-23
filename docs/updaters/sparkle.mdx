@@ -88,6 +88,10 @@ Put a CDN in front of the public bucket and update checks never touch the API �
 This appcast materialization is inherent to how Sparkle works and is always on for sparkle apps. It is a different mechanism from the per-app [`cdn` edge/S3 response cache](../edge) used by SDK clients — that one caches FaynoSync's own JSON responses in `S3_BUCKET_NAME_CDN`. Sparkle feeds live in `S3_BUCKET_NAME`.
 :::
 
+## Private apps
+
+A [private app](../private-apps) keeps its appcast in the private bucket. Point `SUFeedURL` at `{API_URL}/download/sparkle/{owner}/{app}/{platform}/{arch}/appcast.{channel}.xml` and set the download token in `SPUUpdater.httpHeaders`; Sparkle sends it with the appcast, the archives and the deltas. A build without the token gets `404` on the appcast. See [Private apps](../private-apps#sparkle).
+
 ## Feature mapping
 
 - **publish / critical / changelog** — fully supported through the overlay above.

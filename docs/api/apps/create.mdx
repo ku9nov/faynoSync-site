@@ -75,5 +75,5 @@ curl --location 'http://localhost:9000/app/create' \
 - When `cdn` is set to `true`, API responses are cached on S3; set `cdn` to `false` to disable caching
 - `private` together with `cdn: true` is rejected with `400`: CDN responses are public and would expose the private app's versions and links
 - An invalid `download_mode` is rejected with `400`; for a public app the field is ignored
-- A private app supports only the `manual`, `tauri` and `squirrel_darwin` updaters. Feed-based updaters (`velopack`, `sparkle`, `electron-builder`, `squirrel_windows`) are rejected on [upload](./upload)
+- A private app works with every updater except `squirrel_windows`, which cannot send a download token and is rejected on [upload](./upload). Feeds of `electron-builder`, `velopack` and `sparkle` stay private and are served through [`/download`](./download); see [Private apps](../../private-apps)
 - Clients of a `strict` app need a [download token](./download-tokens-regenerate) for update checks and downloads

@@ -57,7 +57,7 @@ The `private` field sits alongside the other creation flags — `description`, a
 2. **Access Control**: Each private app has a `download_mode`, set on create and changeable on [update](https://faynosync.com/docs/api/apps/update-app):
    - `unlisted` — anyone who has an artifact link can download it and check for updates
    - `strict` — update checks and downloads need a **download token** for the app and channel, or a JWT of the owner or of a team user with access
-3. **Updaters**: a private app works with the `manual`, `tauri` and `squirrel_darwin` updaters. Feed-based updaters (`velopack`, `sparkle`, `electron-builder`, `squirrel_windows`) need a publicly served feed and are rejected on upload.
+3. **Updaters**: a private app works with every updater except `squirrel_windows`, which cannot send a download token. The feeds of `electron-builder`, `velopack` and `sparkle` stay in the private bucket and are served through the API with the same token check; the [Private apps guide](https://faynosync.com/docs/private-apps) shows the client setup for each.
 
 `ENABLE_PRIVATE_APP_DOWNLOADING` is deprecated: it only picks the default `download_mode` for new private apps (`true` → `unlisted`, `false` → `strict`). See the [Environment Variables Overview](https://faynosync.com/docs/getting-started/env-overview) for the full storage configuration (the private bucket is configured per provider — MinIO, AWS, DigitalOcean Spaces, or GCS).
 
@@ -179,6 +179,7 @@ The same private bucket (`S3_BUCKET_NAME_PRIVATE`) is reused by [report ingestio
 - [Rollout Health Reports — Catch Failed Updates Before They Spread](https://faynosync.com/blog/rollout-health-reports)
 - [Scaling Update Checks with Edge + S3 Response Cache](https://faynosync.com/blog/edge-s3-cache)
 - [Create Application docs](https://faynosync.com/docs/api/apps/create)
+- [Private apps guide](https://faynosync.com/docs/private-apps)
 
 ---
 

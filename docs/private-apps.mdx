@@ -1,0 +1,181 @@
+---
+title: Private Apps
+description: Ship private desktop builds with FaynoSync - a private bucket, unlisted and strict download modes, download tokens, and private update feeds for electron-builder, Velopack and Sparkle.
+---
+
+# Private apps
+
+A private app keeps its builds in the private bucket. None of it is served from a public URL or published to the [edge](./edge): every update check and every download goes through the API, which decides who gets the file and answers with a signed storage URL that expires after 15 minutes.
+
+Use it for internal tools, beta builds for testers, or software delivered to one customer. Set `private` on [create](./api/apps/create); it cannot be changed later.
+
+## Download modes
+
+Each private app has a `download_mode`, set on [create](./api/apps/create) and changed on [update](./api/apps/update-app):
+
+| Download mode | Update checks and downloads |
+|---|---|
+| `unlisted` | Open to anyone who knows the app name or a link. |
+| `strict` | Need the [download token](./api/apps/download-tokens-regenerate) of the app and channel in the `X-Download-Token` header, or a JWT with access to the app. |
+
+In `strict` mode a request without a valid credential gets the same answer as an app that does not exist, so a client cannot learn which apps, versions or files exist.
+
+A token belongs to one app and one channel. A client that switches channels needs the token of each channel it switches to.
+
+## Updaters
+
+| Updater | Private apps | How the client sends the token |
+|---|---|---|
+| `manual` | yes | Your code sends `X-Download-Token`; the [Go](./sdk/go/sdk) and [JavaScript](./sdk/js/sdk) SDKs take a download token option |
+| `tauri` | yes | `updater_builder().header("X-Download-Token", token)` |
+| `squirrel_darwin` | yes | `autoUpdater.setFeedURL({ url, headers })` |
+| `electron-builder` | yes | `autoUpdater.requestHeaders`, or `downloadToken` in `@faynosync/electron` 0.5.0 or later |
+| `velopack` | yes | Headers on `HttpSource` (Velopack 1.2.161 or later), or a custom downloader in C# |
+| `sparkle` | yes | `SPUUpdater.httpHeaders` |
+| `squirrel_windows` | no | Squirrel.Windows cannot send custom headers |
+
+### Squirrel.Windows is not supported
+
+Squirrel.Windows has no way to add a header to its requests (in Electron's `autoUpdater`, `headers` and `serverType` are macOS only), so it can never read a private feed. An upload with `squirrel_windows` to a private app is rejected with `400`:
+
+```
+updater is not supported for private apps: squirrel_windows cannot send a download token; use velopack or electron-builder, or a public app
+```
+
+For a private Windows app, build with [electron-builder](./updaters/electron-builder) (NSIS) or [Velopack](./updaters/velopack).
+
+## Private update feeds
+
+electron-builder, Velopack and Sparkle read a feed file and then download the files it lists. The feed of a private app is private too: it lives in the private bucket next to the artifacts and is served through [`/download`](./api/apps/download) with the same token check. A feed lists versions, file names, sizes, hashes and release notes, so a public feed would expose what a `strict` app hides.
+
+`/download` accepts the object key in the path, `/download/{key}`, as well as in the `key` query parameter. Feed updaters need the path form: they build file URLs relative to the feed URL, which only works when that URL is a folder of the key.
+
+All three updaters send the token with every request: the feed, the packages, deltas and blockmaps.
+
+### electron-builder
+
+The upload does not change. For a private app, `/checkVersion` returns links in the path form:
+
+```
+{API_URL}/download/electron-builder/{app}-{owner}/{version}/{channel}/{platform}/{arch}/{file}
+```
+
+electron-updater reads `latest*.yml`, the installer and both blockmaps from that folder. Send the token on every request and turn off multi-range requests:
+
+```js
+const { autoUpdater } = require('electron-updater');
+
+autoUpdater.requestHeaders = { 'X-Download-Token': downloadToken };
+autoUpdater.setFeedURL({ provider: 'generic', url: feedURL, useMultipleRangeRequest: false });
+```
+
+electron-updater asks for many byte ranges in one request unless the URL is on `s3.amazonaws.com`. A private link points at the API, so after the redirect such a request reaches the storage host, which does not support multiple ranges and returns the whole file, and the differential download falls back to a full one. With `useMultipleRangeRequest: false` each range is requested on its own and differential updates work. [`@faynosync/electron`](https://www.npmjs.com/package/@faynosync/electron) 0.5.0 and later sets both when you pass `downloadToken`.
+
+### Velopack
+
+Velopack works with a private app in two modes. Both go through the API: the private bucket serves nothing without storage credentials, and the download token means nothing to the storage host. The mode is chosen by `UPDATE_URL`:
+
+```
+Static feed: {API_URL}/download/velopack/{owner}/{app}/{platform}/{arch}
+API feed:    {API_URL}/velopack/{owner}/{app}/{platform}/{arch}
+```
+
+| | Static feed | API feed |
+|---|---|---|
+| Feed | Materialized in the private bucket, `302` to a signed URL | Built per request |
+| [Required intermediate builds](./intermediate_build) | No: one file for every client | Yes, by the client's `localVersion` |
+| Packages | `302` to a signed URL | `302` to a signed URL |
+| Without a valid token | `404` | `200` with `{"Assets":[]}` |
+| Package id | Any | `vpk --packId` must equal the app name |
+
+In the API mode the client sends its package id as `id`, and the [feed endpoint](./api/info/velopack-feed) answers `404` when it differs from the app name.
+
+Send the token from the stock client. Python, JavaScript, C++ and Rust use the Rust core, which takes headers on `HttpSource` from Velopack 1.2.161:
+
+```python
+import velopack
+
+http = velopack.HttpOptions(Headers=[velopack.HttpHeader("X-Download-Token", token)], TimeoutMilliseconds=0)
+um = velopack.UpdateManager(velopack.HttpSource(UPDATE_URL, http))
+```
+
+The C# library downloads through its own `HttpClient`, so add the header in a downloader:
+
+```csharp
+class DownloadTokenDownloader(string token) : HttpClientFileDownloader
+{
+    protected override HttpClient CreateHttpClient(IDictionary<string, string>? headers, double timeout)
+    {
+        var client = base.CreateHttpClient(headers, timeout);
+        client.DefaultRequestHeaders.Add("X-Download-Token", token);
+        return client;
+    }
+}
+
+var mgr = new UpdateManager(new SimpleWebSource(updateUrl, new DownloadTokenDownloader(token)));
+```
+
+#### The feed name must match the channel
+
+The feed of a private app is served under the channel of the version it was uploaded with, so a feed named for another channel would be readable with that version's token. For a private app, pack with the FaynoSync channel of the version (`vpk pack --channel stable` writes `releases.stable.json`). A feed with another name is rejected with `400` on [`/upload`](./api/apps/upload), [`/upload/init`](./api/apps/upload-init) and [`/apps/update`](./api/apps/update-specific-version-app):
+
+```
+feed is named for another channel: releases.nightly.json must be releases.stable.json for channel stable; pack with vpk --channel stable
+```
+
+Public apps are not checked.
+
+The fixed-name installer copy that a public Velopack app gets (for example `HelloVelopack-nightly-Setup.pkg`) is not made for a private app. Its installers are reachable through their per-version links and [`/apps/latest`](./api/info/fetch-latest-build).
+
+### Sparkle
+
+Point `SUFeedURL` at the appcast through the API:
+
+```
+{API_URL}/download/sparkle/{owner}/{app}/{platform}/{arch}/appcast.{channel}.xml
+```
+
+The enclosure URLs in the appcast are FaynoSync links to `/download`, and Sparkle sends the same headers to them as to the feed:
+
+```swift
+updaterController.updater.httpHeaders = ["X-Download-Token": downloadToken]
+```
+
+A Sparkle app usually reads its settings from `Info.plist`, so the token is baked in at build time. A build without the token gets `404` on the appcast, and Sparkle shows "Update Error!".
+
+### File names must be unique per version
+
+Velopack packages and Sparkle archives are stored without the version in the object key, so a file name that another version of the app already uses would overwrite that version's file. For a private app such an upload is rejected with `409` before anything is stored, even when the other version is in a different channel:
+
+```
+MyApp.zip is already stored for version 1.0.0; give the file a name unique to this version
+```
+
+`vpk` puts the version in package names. For Sparkle, put it in the archive name yourself (`MyApp-1.0.1.zip`). Feed files are exempt, and public apps are not checked.
+
+## Where the token travels
+
+Feed updaters follow the `302` to the signed URL themselves. electron-updater keeps `X-Download-Token` on the redirected request, so the header reaches the storage host together with the signed URL; Sparkle and Velopack may do the same. The storage host ignores the header and S3 server access logs do not record it, but a proxy or debug logging in front of the bucket could.
+
+In `strict` mode the token ships inside every installed copy of the app, so treat it as shared by everyone who has the app, not as a password. The [Go SDK](./sdk/go/sdk) drops the header on redirects with `StripDownloadTokenOnRedirect`, and the [JavaScript SDK](./sdk/js/sdk) docs show how to fetch the signed URL without it.
+
+## Rotating a token
+
+[Regenerating](./api/apps/download-tokens-regenerate) a token replaces it at once. Installed copies that carry the old token stop getting updates silently. They get the same answers as for an app that does not exist: `400` on [`/checkVersion`](./api/info/latest), `404` on the feeds and files behind `/download`, and an empty feed on the Velopack API route. Nothing tells the user why. They need a build with the new token, installed by hand.
+
+Rotate after a leak, not on a schedule. `strict` apps are meant for a known audience (a team, testers, one customer), where you can push the reinstall, for example through MDM. `unlisted` apps have no token, so rotation does not apply to them.
+
+## Download links in a browser
+
+A browser does not send `X-Download-Token`, so in `strict` mode a download link opened in the browser returns `404`. This includes manual-download fallbacks that open an artifact link in the browser. Download inside the app with the header, or use `unlisted` when links must work in a browser.
+
+## Edge
+
+Private apps cannot enable `cdn` (the API answers `400`), so nothing of them is published to the [edge](./edge). The Go and JavaScript SDKs skip `edgeURL` when a download token is set. For an `unlisted` app leave `edgeURL` unset: otherwise every check first misses on the edge and then goes to the API.
+
+## Related reading
+
+- [Download artifact from private bucket](./api/apps/download) - the `/download` endpoint.
+- [Regenerate download token](./api/apps/download-tokens-regenerate) and [list download tokens](./api/apps/download-tokens-list).
+- [Updaters Support](./updaters) - how each updater works with FaynoSync.
+- [Private Apps in faynoSync](/blog/private-apps) - blog post on the private bucket and download modes.
