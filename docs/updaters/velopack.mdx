@@ -161,7 +161,7 @@ Pack with `vpk --channel` equal to the FaynoSync channel of the version; a priva
 ## Limitations
 
 - **`critical` is not understood by the stock client** — Velopack always installs the latest available version. Urgency is an application-level UX concern; the server can surface a marker, but enforcement lives in your app code.
-- Feeds are per `(channel, platform, arch)` tuple; deleting the last velopack version of a tuple leaves its old feed object in place (objects are not deleted, only regenerated).
+- Feeds are per `(channel, platform, arch)` tuple; deleting the last velopack version of a tuple leaves an empty feed (`{"Assets":[]}`) in place, and clients see no update.
 
 ## Related reading
 

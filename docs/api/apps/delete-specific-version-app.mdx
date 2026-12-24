@@ -135,6 +135,15 @@ A request with a single `id` keeps the original error format. The responses belo
 }
 ```
 
+**409 Conflict** — some versions have artifacts signed with TUF (also returned for a single `id`). Nothing is deleted; [remove the TUF signatures](/docs/api/tuf/delete_artifact) first:
+
+```json
+{
+  "error": "the artifact is signed with TUF; unsign it before deleting it",
+  "details": "signed versions: 1.0.3.0"
+}
+```
+
 ## Notes
 
 - This operation permanently deletes the specified versions and all their associated artifacts
