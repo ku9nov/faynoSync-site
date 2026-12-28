@@ -74,10 +74,9 @@ Each administrator has access to telemetry data only for their own resources. Th
 
 ### Team User Access
 
-Team users have access to their administrator's telemetry data, but with some limitations:
-- They can view all statistics
-- They can only filter/sort data for resources they have access to
-- Access is verified through the API to ensure proper authorization
+Team users see the same telemetry as their administrator: statistics for every app of that administrator, including private apps and apps outside the team user's [allowed list](/docs/team_based_auth#resource-visibility-and-ownership). `GET /telemetry` does not check the allowed lists, so the `apps` parameter accepts any app of the administrator.
+
+On the dashboard's Statistics page, the filters list only the apps, channels, platforms and architectures the team user has access to.
 
 ## Device ID Requirements
 

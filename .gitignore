@@ -19,3 +19,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 *.py
+
+# Article drafts for dev.to and Medium
+/articles

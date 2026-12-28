@@ -170,7 +170,7 @@ The full response also includes a `versions` block with per-version client count
 ## Access control & privacy 🔒
 
 - **Per-admin isolation** — each administrator sees telemetry only for their own apps.
-- **Team users** — can view all statistics but can only filter/sort resources they have access to; access is verified by the API.
+- **Team users** — see statistics for all of their administrator's apps, including apps outside their [allowed list](https://faynosync.com/docs/team_based_auth). The dashboard filters list only the resources they have access to.
 - **Anonymous by design** — identification is via the opaque `X-Device-ID` you generate; no PII, no IP addresses.
 - **30-day retention** — data ages out automatically.
 

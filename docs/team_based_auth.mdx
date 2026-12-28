@@ -63,7 +63,7 @@ When a resource is created by a team user who has the Create permission for that
 
 ### Resource Visibility and Ownership
 
-- Team users can **only access resources they’ve been explicitly granted access to**.
+- Team users can **only access resources they’ve been explicitly granted access to**. [Telemetry](./telemetry#team-user-access) is an exception: team users see statistics for all of their administrator's apps.
 
 - Uploads ([`POST /upload`](./api/apps/upload), [Upload Init](./api/apps/upload-init), [Upload Complete](./api/apps/upload-complete)) need the Upload permission, and the app, channel, platform and architecture of the upload must all be in the team user's allowed lists. Otherwise the request returns `403` before any file is stored. Before v2.4.0 `POST /upload` did not check these lists.
 
