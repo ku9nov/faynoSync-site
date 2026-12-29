@@ -82,4 +82,5 @@ To use this endpoint, ensure that:
 - **Automatic RELEASES**: Squirrel Windows automatically appends `RELEASES` to the URL
 - **Platform Specific**: This endpoint is specifically designed for Windows platforms using Squirrel
 - **Configuration**: Ensure the platform has the `squirrel_windows` updater configured
-- **Compatibility**: This endpoint is compatible with Squirrel Windows update mechanism out of the box 
+- **Compatibility**: This endpoint is compatible with Squirrel Windows update mechanism out of the box
+- **Rate limit**: With [`RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE`](/docs/getting-started/env-overview#security-configuration) set, an IP that goes over the limit gets `429` with a `Retry-After` header

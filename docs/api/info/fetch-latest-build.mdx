@@ -164,6 +164,7 @@ Returns all available builds under that channel:
 - Each entry holds the download `url` and the `version` it belongs to
 - Package types are automatically detected from the file extension; updater feeds, update packages and helper files are excluded (see [Installers Only](#3-installers-only))
 - Responses of private apps are never cached in Redis
+- With [`RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE`](/docs/getting-started/env-overview#security-configuration) set, an IP that goes over the limit gets `429` with a `Retry-After` header
 
 ## Related reading
 

@@ -113,6 +113,10 @@ GET /checkVersion?app_name=myapp&version=1.0.0&channel=stable&platform=darwin&ar
 X-Device-ID: unique-device-identifier
 ```
 
+:::warning HTTP caches in front of the API
+Only requests that reach the API are counted. If Nginx or another proxy caches `/checkVersion`, the checks it answers are missing here, and the client counts come out too low. See [Telemetry behind the Nginx cache](./performance#telemetry-behind-the-nginx-cache) for what to use instead.
+:::
+
 ### Viewing Telemetry Data
 
 Access telemetry data through the dashboard or API:
@@ -135,7 +139,7 @@ Filters take comma-separated values, for example `apps=desktop,mobile&channels=s
 
 | Field | Meaning |
 | --- | --- |
-| `total_requests` | Requests to `/checkVersion` and `/telemetry/beacon` that carried an `X-Device-ID`. |
+| `total_requests` | Requests to `/checkVersion` and `/telemetry/beacon` that reached the API and carried an `X-Device-ID`. |
 | `unique_clients` | Distinct device IDs. Over several days each device counts once, and a device that reports to several apps also counts once. |
 | `clients_using_latest_version` | Devices on the newest version (see [Latest and outdated over a period](#latest-and-outdated-over-a-period)). |
 | `clients_outdated` | Devices on an older version. |

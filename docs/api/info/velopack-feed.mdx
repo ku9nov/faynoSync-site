@@ -95,6 +95,8 @@ When there are no published velopack releases for the tuple, or the feed can't b
 { "Assets": [] }
 ```
 
+A request over the [rate limit](#notes) gets `429` instead of a feed.
+
 ### Package redirect (302)
 
 A `.nupkg` request on this route redirects to the package's storage link (for a private app, a signed URL that expires after 15 minutes):
@@ -127,4 +129,5 @@ For a private app in `strict` mode, send the [download token](../apps/download-t
 
 - **Channel from file name** — the channel is not a path parameter; it is read from `releases.{channel}.json`.
 - **Feed format** — PascalCase keys; `Full` and `Delta` asset types; hashes are taken verbatim from the uploaded `releases.{channel}.json`.
+- **Rate limit** — With [`RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE`](/docs/getting-started/env-overview#security-configuration) set, an IP that goes over the limit gets `429` with a `Retry-After` header. Feed and package requests share one counter.
 - **Related** — [Velopack updater](../../updaters/velopack.mdx), [Required Intermediate Build](../../intermediate_build.mdx), [Velopack example app](../../examples/velopack.mdx).

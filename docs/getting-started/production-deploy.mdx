@@ -303,6 +303,8 @@ sudo -u faynosync sh -c 'cd /opt/faynosync && exec ./faynoSync migrate up'
 
 The command prints `Migrations completed`, or `No pending migrations to apply` when the schema is already current. Migrations create the indexes faynoSync relies on, including the unique index that rejects a second document for the same app version, so do not skip this step. Run it again after every upgrade (see [Upgrade](#upgrade)).
 
+Since v2.14.0 the API checks this on startup. It still starts, but logs `No database migrations are applied. Run: faynoSync migrate up`, or `Database migrations are behind` after an upgrade, as a warning. A failed migration is logged as an error. On the first start of a new install or a new version the warning is expected, because the migrations run after it.
+
 If the command reports app versions stored in more than one document, no migration was applied: merge or remove the listed documents, then run it again.
 
 ## 7. Create the Admin Account
@@ -399,6 +401,10 @@ server {
     listen 80;
 }
 ```
+
+:::warning Telemetry and the `/checkVersion` cache
+Checks answered from this cache never reach the API, so [telemetry](/docs/telemetry) does not count them. If you use telemetry, leave out the `proxy_cache_path` line and the `location = /checkVersion` block, and set `PERFORMANCE_MODE=true` to cache in Redis. See [Telemetry behind the Nginx cache](/docs/performance#telemetry-behind-the-nginx-cache).
+:::
 
 Enable the site, then let Certbot obtain a certificate and switch the server block to HTTPS:
 

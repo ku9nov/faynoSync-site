@@ -99,6 +99,7 @@ A denied request gets exactly the same answer as a key that does not exist, so t
 
 - The signed URL expires after 15 minutes
 - URL encoding is required for the `key` parameter
+- With [`RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE`](/docs/getting-started/env-overview#security-configuration) set, an IP that goes over the limit gets `429` with a `Retry-After` header
 - Only keys of artifacts that belong to a private app resolve; any other key returns `404`. An uploaded feed file is an artifact too, so the feed of a private app resolves under the channel of the version it was uploaded with
 - A download token is scoped to one app and one channel: a token for `beta` does not open an artifact in `stable`
 - Clients of a `strict` app must send the same header on [update checks](../info/latest) too, not only on `/download`

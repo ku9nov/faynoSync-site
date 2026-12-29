@@ -23,8 +23,8 @@ POST /signup
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `username` | string | ✅ | The username for your account |
-| `password` | string | ✅ | The password for the new account |
+| `username` | string | ✅ | The username for your account, without `-` and `/` |
+| `password` | string | ✅ | The password for the new account, up to 72 bytes |
 | `api_key` | string | ✅ | API key required for signing up (check this value in `.env` file) |
 
 ## Example Request
@@ -56,9 +56,13 @@ http://localhost:9000/signup
 | Status | Body | When |
 |--------|------|------|
 | `400` | `{"error": "invalid request body"}` | The body is not valid JSON |
+| `400` | `{"error": "username and password are required"}` | `username` or `password` is empty |
+| `400` | `{"error": "username must not contain '-' or '/'"}` | The username has a `-` or `/` |
+| `400` | `{"error": "password must be at most 72 bytes"}` | The password is longer than 72 bytes |
 | `401` | `{"error": "wrong api key"}` | `api_key` does not match the server's `API_KEY` |
 | `401` | `{"error": "user already exists"}` | An admin with this username already exists |
 | `429` | `{"error": "too many attempts, try again later"}` | Rate limit exceeded, see below |
+| `500` | `{"error": "failed to check username"}` or `{"error": "failed to create user"}` | A database error |
 | `503` | `{"error": "service temporarily unavailable"}` | Redis is unavailable, so the rate limit cannot be checked |
 
 ## Rate Limiting

@@ -104,6 +104,19 @@ The `error` field includes:
 
 Use this to know which key must sign next until the threshold is satisfied.
 
+### Error Response (500 Internal Server Error)
+
+When the server cannot load the trusted metadata it needs to check the signature, for example because the storage is unavailable:
+
+```json
+{
+  "error": "Failed to load trusted metadata",
+  "message": "Signature Failed"
+}
+```
+
+This says nothing about the signature itself. The cause is in the server log; once it is fixed, send the same signature again. Before v2.14.0 this answer was `400`.
+
 ### Response Fields (200 OK)
 
 | Field | Type | Description |

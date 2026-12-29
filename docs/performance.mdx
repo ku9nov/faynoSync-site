@@ -41,6 +41,21 @@ Enabling Performance Mode allows us to:
 
 For even better performance, you can configure Nginx to provide additional caching layer for the `/checkVersion` endpoint. This is particularly useful because this endpoint performs database checks for channels, platforms, and architectures, which can create additional load.
 
+### Telemetry Behind the Nginx Cache
+
+:::warning Cached checks are missing from telemetry
+A request that Nginx answers from its cache never reaches the API, so its `X-Device-ID` is not recorded in [telemetry](./telemetry). With the 60-second cache below, about one request per minute gets through for each URL. That is at most 1,440 devices a day (24 h × 60 min) for one app version, channel, platform and arch, no matter how many clients you have.
+
+- `total_requests` is always too low.
+- `unique_clients` is too low once many devices share a URL or check only a few times a day.
+- Version shares are skewed: a popular version reaches the ceiling, a rare one is counted in full. [Rollout adoption](./rollout#tracking-adoption-on-the-dashboard) uses the same numbers.
+:::
+
+If you rely on telemetry, pick one of these instead:
+
+- Performance Mode without the Nginx cache. Checks answered from Redis still go through the API, so each one is recorded.
+- [Edge mode](./edge) with an official SDK. After an edge hit the SDK reports the device through [`/telemetry/beacon`](./api/info/telemetry_beacon). It does not do this for an answer cached by Nginx, which looks like a normal API response to the SDK.
+
 ### Nginx Configuration
 
 This is the same cache as in [Production Deployment](/docs/getting-started/production-deploy#8-nginx-and-tls), plus optional rate limiting. Add the following to the `http` block (files in `sites-enabled` or `conf.d` are already included inside it):
@@ -135,7 +150,7 @@ Cached entries expire after 24 hours. Before that, the cache of an app's channel
 
 Performance Mode is a vital tool for enhancing the speed and efficiency of our API. By caching the results of requests, we can reduce database load and provide faster data access for our users. It is recommended to activate Performance Mode in environments expecting high API load.
 
-For maximum performance, consider implementing both Redis caching (Performance Mode) and Nginx caching for a multi-layer caching strategy that provides optimal response times and resource utilization.
+If you do not use telemetry, you can add the Nginx cache in front of Performance Mode. With telemetry, [leave it out](#telemetry-behind-the-nginx-cache).
 
 ## Related reading
 

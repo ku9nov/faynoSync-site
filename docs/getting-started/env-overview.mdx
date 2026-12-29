@@ -17,7 +17,7 @@ To configure `FaynoSync`, you need to set the following environment variables. T
 | **Core** | `API_URL`, `STORAGE_DRIVER`, `PORT` |
 | **Storage** | `S3_*`, `GCS_*`, `MINIO_*` (deprecated) |
 | **Database** | `MONGODB_URL`, `MONGODB_URL_TESTS` |
-| **Security** | `API_KEY`, `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `TRUSTED_PROXIES` |
+| **Security** | `API_KEY`, `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `TRUSTED_PROXIES`, `RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE` |
 | **Features** | `PERFORMANCE_MODE`, `ENABLE_TELEMETRY`, `MAX_BULK_DELETE_VERSIONS` |
 | **TUF** | `TUF_ENABLED`, `ONLINE_KEY_DIR` |
 | **Reports** | `REPORTS_ENABLED`, `REPORTS_*` |
@@ -170,7 +170,7 @@ Keep it with your other secrets and do not change it. Under another key the stor
 <details>
 <summary><strong>TRUSTED_PROXIES</strong></summary>
 
-Comma-separated list of IPs or CIDRs of reverse proxies and load balancers allowed to pass the client IP in `X-Forwarded-For` / `X-Real-IP`. The client IP is used by the per-IP rate limits on [`/login`](/docs/api/auth/login) and [`/signup`](/docs/api/auth/signup).
+Comma-separated list of IPs or CIDRs of reverse proxies and load balancers allowed to pass the client IP in `X-Forwarded-For` / `X-Real-IP`. The client IP is used by the per-IP rate limits on [`/login`](/docs/api/auth/login) and [`/signup`](/docs/api/auth/signup), and on the public routes when `RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE` is set.
 
 When unset, every proxy is trusted, so any client can spoof its IP with an `X-Forwarded-For` header and bypass the per-IP limits (the per-username login limit still applies).
 
@@ -189,6 +189,22 @@ If a proxy is missing from the list, every request appears to come from that pro
 An invalid value, including a trailing comma, stops the server on startup.
 
 **Example:** `TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12`
+
+</details>
+
+<details>
+<summary><strong>RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE</strong></summary>
+
+Requests per minute that one client IP may send to each public route (since v2.14.0). The limited routes are [`/checkVersion`](/docs/api/info/latest), [`/apps/latest`](/docs/api/info/fetch-latest-build), [`/telemetry/beacon`](/docs/api/info/telemetry_beacon), [`/velopack/...`](/docs/api/info/velopack-feed), [`/update/.../RELEASES`](/docs/api/info/squirrel-windows) and [`/download`](/docs/api/apps/download). Every route has its own counter in a fixed one-minute window. IPv6 clients are counted per `/64` network.
+
+Over the limit the API answers `429` with `{"error": "rate limit exceeded"}` and a `Retry-After` header holding the number of seconds until the current window ends. If Redis fails, requests pass.
+
+Set `TRUSTED_PROXIES` first and check the client IPs in the server access log: if a proxy drops `X-Forwarded-For`, all clients share one limit. Clients behind one NAT, such as an office, share it too. Requests answered by the [edge](/docs/edge) or by an Nginx cache never reach the API and are not counted.
+
+A negative value, or one that is not a whole number, stops the server on startup.
+
+**Default:** `0` (off)
+**Example:** `RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE=300`
 
 </details>
 
@@ -542,6 +558,8 @@ API_URL=http://localhost:9000
 ENABLE_PRIVATE_APP_DOWNLOADING=false
 JWT_SECRET=your_jwt_secret
 SECRETS_ENCRYPTION_KEY=your_secrets_encryption_key
+# Per-IP limit of the public routes, off when unset
+# RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE=300
 MONGODB_URL_TESTS=mongodb://root:password@127.0.0.1/faynosync_db_tests?authSource=admin
 PERFORMANCE_MODE=true
 REDIS_HOST=localhost

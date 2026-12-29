@@ -128,6 +128,16 @@ releaseDate: '2024-01-15T10:00:00.000Z'
 | `squirrel_windows` | Standard format but optimized for Windows Squirrel |
 | `electron-builder` | Returns YAML content instead of JSON |
 
+## Error Responses
+
+| Status | Body | When |
+|--------|------|------|
+| `400` | `{"error": "app_name not found in apps_meta collection"}` | The app does not exist, or it is a `strict` private app and the credential is missing or invalid |
+| `400` | `{"error": "invalid version parameter"}` | A parameter has characters that are not allowed; the message names the parameter |
+| `400` | `{"error": "wrong name of channel. Channel does not exist"}` | Unknown channel; platform and architecture have the same kind of message |
+| `429` | `{"error": "rate limit exceeded"}` | The IP went over [`RATE_LIMIT_PUBLIC_PER_IP_PER_MINUTE`](/docs/getting-started/env-overview#security-configuration). `Retry-After` holds the number of seconds to wait |
+| `500` | `{"error": "failed to check parameters"}` or `{"error": "failed to check latest version"}` | A database error. Retry later: the answer says nothing about the app or its updates. Before v2.14.0 this was `400` |
+
 ## Notes
 
 - **Default Updater**: If no `updater` parameter is specified, the platform's default updater is used
