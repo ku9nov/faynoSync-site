@@ -59,12 +59,51 @@ electron-builder/myapp-admin/0.0.1/stable/windows/amd64/
 └── latest.yml
 ```
 
+## Connect your app
+
+[`@faynosync/electron`](../sdk/electron) does it with one call: it checks for updates, points electron-updater at the right folder and shows the dialogs.
+
+To use electron-updater directly, give it the **folder** that holds the yml file. The `generic` provider adds the file name to the URL by itself: `latest.yml`, `latest-mac.yml` or `latest-linux.yml`. faynoSync returns that file as the `yml` entry of `packageUrls`, so cut the name off:
+
+```js
+const { app } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const { Client, systemPlatform, systemArch } = require('@faynosync/sdk-js');
+
+const client = new Client({ baseURL: 'https://faynosync.example.com' });
+
+async function checkForUpdates(deviceId) {
+  const resp = await client.checkForUpdates({
+    owner: 'admin',
+    appName: 'myapp',
+    version: app.getVersion(),
+    channel: 'stable',
+    platform: systemPlatform(),
+    arch: systemArch(),
+    deviceId, // a random ID you keep in userData, needed for staged rollouts and telemetry
+  });
+
+  const yml = resp.packageUrls.find((p) => p.package === 'yml');
+  if (!resp.updateAvailable || !yml) return;
+
+  autoUpdater.setFeedURL({ provider: 'generic', url: new URL('.', yml.url).href });
+  await autoUpdater.checkForUpdates();
+}
+```
+
+:::caution Do not use `/checkVersion` as the feed URL
+With `/checkVersion?...` in `setFeedURL`, electron-updater requests `/checkVersion/latest-mac.yml?...`. faynoSync has no such route, so the check fails with `401 Unauthorized`.
+:::
+
+The folder belongs to one version, the one faynoSync chose for this device. That is how [required intermediate builds](../intermediate_build) and [staged rollouts](../rollout) keep working, so ask faynoSync again on every check and do not store the URL. The yml has no faynoSync `changelog` and `critical` fields: read them from the same response.
+
 ## Private apps
 
-For a [private app](../private-apps), `/checkVersion` returns links in the form `{API_URL}/download/electron-builder/{app}-{owner}/{version}/{channel}/{platform}/{arch}/{file}`. Set the download token in `autoUpdater.requestHeaders` and pass `useMultipleRangeRequest: false` to `setFeedURL`, otherwise differential downloads fall back to full ones. See [Private apps](../private-apps#electron-builder).
+For a [private app](../private-apps), `/checkVersion` returns links in the form `{API_URL}/download/electron-builder/{app}-{owner}/{version}/{channel}/{platform}/{arch}/{file}`. In [`@faynosync/electron`](../sdk/electron#private-apps) pass `downloadToken`. With electron-updater directly, set the token in `autoUpdater.requestHeaders` and pass `useMultipleRangeRequest: false` to `setFeedURL`, otherwise differential downloads fall back to full ones. See [Private apps](../private-apps#electron-builder).
 
 ## Related reading
 
 - [Updaters Support](./index.mdx) — overview of all updater types.
-- [Electron example app](../examples/electron) — `electron-updater` generic provider wired to FaynoSync.
+- [Electron SDK](../sdk/electron): `@faynosync/electron`, dialogs and update logic on top of `electron-updater`.
+- [Electron example app](../examples/electron): a runnable app with native dialogs and a custom modal.
 - [Automating Electron Auto-Updates](https://faynosync.com/blog/electron-auto-update) — end-to-end walkthrough.

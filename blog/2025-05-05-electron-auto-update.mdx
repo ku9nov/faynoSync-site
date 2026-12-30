@@ -3,7 +3,7 @@ slug: electron-auto-update
 title: How to Setup Auto Update for Electron App
 authors: [ku9nov]
 tags: [faynoSync, electron, auto-update, development]
-description: Add auto updates to your Electron app with faynoSync — custom update flow, native electron-updater integration, code signing, and troubleshooting.
+description: Add auto updates to your Electron app with a self-hosted server. electron-updater with ready-made dialogs, a custom update flow, code signing, and troubleshooting.
 ---
 
 # How to Setup Auto Update for Electron App 🔄
@@ -13,8 +13,8 @@ Shipping an Electron app is easy. Keeping every user on the latest version is th
 This guide shows how to add automatic updates to an Electron app using [faynoSync](https://faynosync.com/docs/intro), a self-hosted, open-source update server. We'll cover two approaches:
 {/* truncate */}
 
-- **A custom update flow** — you call faynoSync's `checkVersion` API yourself and control the UX end to end.
-- **Native `electron-updater` integration** — faynoSync speaks the electron-builder protocol, so the standard updater works out of the box.
+- **A custom update flow**: you call faynoSync's `checkVersion` API yourself and control the UX end to end.
+- **`electron-updater` with `@faynosync/electron`**: faynoSync serves electron-builder releases, and one call in the main process gives you the update check, the dialogs, the download and the restart.
 
 We'll also cover the parts most tutorials skip: code signing, critical updates, changelogs, and what to do when updates silently don't work.
 
@@ -24,9 +24,9 @@ We'll also cover the parts most tutorials skip: code signing, critical updates, 
 
 | | Custom flow | electron-updater (electron-builder) |
 |---|---|---|
-| Control over UX | Full | Limited to autoUpdater events |
-| Install handling | You implement it | Automatic (download + relaunch) |
-| Code signing required | No (for download links) | Yes (macOS/Windows) |
+| Control over UX | Full | Native dialogs, your own modal, or a UI built from events |
+| Install handling | The user runs the installer | Automatic (download + relaunch) |
+| Code signing required | No (for download links) | Yes on macOS, recommended on Windows |
 | Best for | Custom installers, portable apps | Standard packaged apps (.dmg/.nsis/.AppImage) |
 | faynoSync support | `manual` updater | `electron-builder` updater |
 
@@ -41,8 +41,8 @@ Before we begin, make sure you have:
 - Published versions 0.0.1 and 0.0.2 of your app
 - Created an app in faynoSync named "myapp"
 - Created a channel in faynoSync named "nightly"
-- Created a platform in faynoSync named (darwin/linux/windows)
-- Created an architecture in faynoSync named (amd64/arm64)
+- Created a platform in faynoSync named (darwin/linux/win32)
+- Created an architecture in faynoSync named (x64/arm64). The app sends the names Node.js uses
 
 ---
 
@@ -277,94 +277,102 @@ And in your app's UI, you'll see a notification about the available update. Afte
 
 ---
 
-## Approach B: Native electron-updater integration
+## Approach B: electron-updater with `@faynosync/electron`
 
-Most production Electron apps are packaged with [electron-builder](https://www.electron.build/) and use its `electron-updater` module. The good news: faynoSync ships an `electron-builder` updater that returns the exact YAML feed (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`) the updater expects — so you don't need GitHub Releases or an S3 generic provider.
+Most production Electron apps are packaged with [electron-builder](https://www.electron.build/) and updated by its `electron-updater` module. faynoSync stores the files electron-builder produces (`latest.yml`, `latest-mac.yml`, `latest-linux.yml` and the installers), so you don't need GitHub Releases for updates.
 
-### 1. Upload builds for the electron-builder updater
+The client side is the [`@faynosync/electron`](https://www.npmjs.com/package/@faynosync/electron) package. It asks faynoSync for an update, shows the dialogs, and lets `electron-updater` download and install the release.
 
-When uploading, pass the `updater` parameter so faynoSync isolates the artifacts and generates the matching `*.yml`:
+### 1. Add the updater to your app
+
+```bash
+npm install @faynosync/electron electron-updater
+```
+
+```javascript
+const { app, BrowserWindow, Menu } = require('electron');
+const { initFaynoSync } = require('@faynosync/electron');
+
+let mainWindow = null;
+
+const updater = initFaynoSync({
+  baseURL: 'https://faynosync.example.com', // your faynoSync API
+  owner: 'example',
+  appName: 'myapp',
+  channels: { stable: 'nightly' },
+  getWindow: () => mainWindow,
+});
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(updater.menuTemplate()));
+  mainWindow = new BrowserWindow({ width: 800, height: 600 });
+  mainWindow.loadFile('index.html');
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+});
+```
+
+The app now checks for updates on startup and when its window gets focus, has "Check for Updates…" in the menu, asks before the download, shows the progress and offers a restart:
+
+<img src="/img/electron/native-update-dialog.webp" alt="Electron update dialog on macOS: My App 1.3.0 is available, with the changelog and the Later and Download buttons" width="620" height="560" loading="lazy" style={{display: 'block', width: '100%', maxWidth: '360px', height: 'auto', border: '1px solid rgba(128, 128, 128, 0.35)', borderRadius: '10px', margin: '1.5rem 0'}} />
+
+The dialogs can be replaced with your own modal, or switched off if you want to build the whole UI from events. Both have copy-paste examples in the [Electron SDK docs](https://faynosync.com/docs/sdk/electron#choose-the-ui).
+
+### 2. Build with electron-builder
+
+electron-builder writes the `latest*.yml` files when the config has `publish`. The URL is a placeholder, the real feed comes from faynoSync at runtime:
+
+```javascript
+// electron-builder.config.js
+module.exports = {
+  appId: 'com.example.myapp',
+  publish: { provider: 'generic', url: 'https://localhost' },
+  mac: { target: ['dmg', 'zip'] },
+  win: { target: ['nsis'] },
+  linux: { target: ['AppImage', 'deb'] },
+};
+```
+
+Keep the `zip` target on macOS. Users install from the `dmg` the first time, but updates are installed from the `zip`. Without it `electron-updater` stops with "ZIP file not provided".
+
+### 3. Upload the build
+
+Pass `updater` so faynoSync keeps the files of this version together, and send everything for one platform and architecture in one request:
 
 ```bash
 curl -X POST --location 'http://localhost:9000/upload' \
 --header 'Authorization: Bearer <jwt_token>' \
---form 'file=@"/path/to/myapp-0.0.2.dmg"' \
 --form 'file=@"/path/to/latest-mac.yml"' \
+--form 'file=@"/path/to/myapp-0.0.2-arm64-mac.zip"' \
+--form 'file=@"/path/to/myapp-0.0.2-arm64-mac.zip.blockmap"' \
+--form 'file=@"/path/to/myapp-0.0.2-arm64.dmg"' \
 --form 'data="{\"app_name\":\"myapp\",\"version\":\"0.0.2\",\"channel\":\"nightly\",\"publish\":true,\"platform\":\"darwin\",\"arch\":\"arm64\",\"updater\":\"electron-builder\"}"'
 ```
 
-### 2. Point electron-updater at faynoSync
+The `.blockmap` lets `electron-updater` download only the changed parts. In CI the [faynoSync CLI](https://faynosync.com/docs/cli) does the same with `faynosync upload --updater electron-builder`.
 
-In your app, configure the feed to use the `generic` provider and faynoSync's electron-builder endpoint:
+One thing to check here: the app reports Node.js names for the platform and architecture, so Windows is `win32` and Intel is `x64`. Create them in faynoSync with these names.
 
-```javascript
-const { autoUpdater } = require('electron-updater');
+### Why not call electron-updater directly?
 
-autoUpdater.setFeedURL({
-  provider: 'generic',
-  url: 'http://localhost:9000/checkVersion?app_name=myapp&channel=nightly&platform=darwin&arch=arm64&owner=example&updater=electron-builder',
-});
-```
+You can, and the [electron-builder updater page](https://faynosync.com/docs/updaters/electron-builder#connect-your-app) shows how. There are more cases to handle than the happy path suggests:
 
-faynoSync responds with electron-builder-compatible YAML:
+- `setFeedURL` needs the folder of the release faynoSync picked for this device, because `electron-updater` adds `latest-mac.yml` to the URL by itself. A `/checkVersion` URL does not work there.
+- `quitAndInstall()` opens the whole setup wizard on every update if your Windows installer is built with `oneClick: false`.
+- On macOS, after a restart that failed, the next update can restart the app even though the user chose "Later".
+- When a user leaves the beta channel in the middle of a download, the beta build still installs on quit.
 
-```yaml
-version: 0.0.2
-files:
-  - url: myapp-0.0.2.dmg
-    sha512: <sha512_hash>
-    size: <file_size>
-path: myapp-0.0.2.dmg
-sha512: <sha512_hash>
-releaseDate: '2026-01-15T10:00:00.000Z'
-```
-
-See the [Updaters Support](https://faynosync.com/docs/updaters) doc for the full list of supported updaters (`squirrel_windows`, `squirrel_darwin`, `tauri`, and more).
-
-### 3. Wire up the autoUpdater events
-
-```javascript
-const { app, dialog } = require('electron');
-const { autoUpdater } = require('electron-updater');
-
-app.whenReady().then(() => {
-  autoUpdater.checkForUpdates();
-});
-
-autoUpdater.on('update-available', (info) => {
-  console.log('Update available:', info.version);
-});
-
-autoUpdater.on('download-progress', (progress) => {
-  console.log(`Downloaded ${Math.round(progress.percent)}%`);
-});
-
-autoUpdater.on('update-downloaded', () => {
-  dialog.showMessageBox({
-    type: 'info',
-    title: 'Update ready',
-    message: 'A new version has been downloaded. Restart to apply it?',
-    buttons: ['Restart', 'Later'],
-  }).then(({ response }) => {
-    if (response === 0) autoUpdater.quitAndInstall();
-  });
-});
-
-autoUpdater.on('error', (err) => {
-  console.error('Update error:', err);
-});
-```
-
-That's the whole flow: `electron-updater` downloads the package in the background and `quitAndInstall()` swaps the binary and relaunches.
+`@faynosync/electron` handles these. Our [example app](https://faynosync.com/docs/examples/electron) had 312 lines of its own update code in two files, and one `initFaynoSync` call [replaced them](https://github.com/ku9nov/faynoSync-electron-example/commit/9c114fd).
 
 ---
 
 ## Code signing and notarization
 
-`electron-updater` will **refuse to install unsigned updates** on macOS and Windows. This is the single most common reason auto-updates "work in dev but not in production." Before shipping:
+macOS **refuses to install unsigned updates**. Windows installs them, but once your app is signed, `electron-updater` checks that the update is signed by the same publisher and rejects it otherwise. Before shipping:
 
 - **macOS** — sign with a Developer ID certificate and notarize the app, otherwise Gatekeeper blocks it and the updater silently fails. With electron-builder, set `mac.notarize` and provide `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` in your build environment.
-- **Windows** — sign the installer with an Authenticode certificate (EV or OV). Unsigned installers trigger SmartScreen warnings and break differential updates. If you don't want to buy a traditional certificate, Microsoft's [Azure Trusted Signing](https://azure.microsoft.com/en-us/products/trusted-signing) offers a fully managed signing service for about **$9.99/month** — a cheap, modern alternative for individual developers and small teams.
+- **Windows** — sign the installer with an Authenticode certificate (EV or OV). Unsigned installers trigger SmartScreen warnings. If you don't want to buy a traditional certificate, Microsoft's [Azure Trusted Signing](https://azure.microsoft.com/en-us/products/trusted-signing) offers a fully managed signing service for about **$9.99/month** — a cheap, modern alternative for individual developers and small teams.
 - **Linux** — AppImage updates don't require signing, which makes Linux the easiest target to test the flow first.
 
 The custom flow (Approach A) sidesteps the updater's signature checks because you open download links yourself — but you still owe your users signed binaries.
@@ -398,9 +406,11 @@ If `is_intermediate_required` is `true`, prompt the user to install the returned
 | Symptom | Likely cause |
 |---|---|
 | `update_available` is always `false` | `version` in the request matches the latest, or wrong `channel`/`platform`/`arch` |
-| electron-updater says "No published versions" | The `*.yml` feed wasn't uploaded, or `updater=electron-builder` was omitted on upload |
-| Update downloads but won't install (macOS/Windows) | App or installer isn't code signed / notarized |
-| Works locally, fails in packaged app | `setFeedURL` points to `localhost` — use your public faynoSync URL in production |
+| The app says the update has to be installed manually | The `*.yml` file wasn't uploaded, or `updater=electron-builder` was omitted on upload |
+| `ZIP file not provided` on macOS | The build has no `zip` target, or the `.zip` wasn't uploaded |
+| electron-updater fails with `401 Unauthorized` | `setFeedURL` points at `/checkVersion` instead of the release folder. See [Connect your app](https://faynosync.com/docs/updaters/electron-builder#connect-your-app) |
+| Update downloads but won't install | On macOS the app isn't signed. On Windows the update is signed by a different publisher than the installed app |
+| Works locally, fails in packaged app | `baseURL` points to `localhost` — use your public faynoSync URL in production |
 | 401 on upload | Missing or expired JWT — re-authenticate against `/login` |
 
 Tip: run faynoSync's [`/info/latest`](https://faynosync.com/docs/api/info/latest) endpoint manually with `curl` to confirm the server returns what you expect before debugging the client.
@@ -429,7 +439,8 @@ Tip: run faynoSync's [`/info/latest`](https://faynosync.com/docs/api/info/latest
 - [Fetch Latest Version of App — Smart Update Links](https://faynosync.com/blog/fetch-latest-version)
 - [Performance Mode — Speed Up Your API](https://faynosync.com/blog/performance-mode)
 - [Updaters Support](https://faynosync.com/docs/updaters)
-- [Electron Auto-Update Example](https://faynosync.com/docs/examples/electron) — the full example app behind Approach B
+- [Electron Auto-Update SDK](https://faynosync.com/docs/sdk/electron): custom modal, beta channel and private apps for Approach B
+- [Electron Auto-Update Example](https://faynosync.com/docs/examples/electron): a full example app for Approach B
 - [Telemetry System](https://faynosync.com/docs/telemetry) — see which versions your Electron users run
 
 ---

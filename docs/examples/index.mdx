@@ -15,7 +15,7 @@ Every example is a complete, buildable app on GitHub. The snippets in these docs
 
 | Example | Framework / updater library | faynoSync [updater type](../updaters/index.mdx) | How the SDK is used |
 |---------|-----------------------------|---------------------------------------|---------------------|
-| [Electron](./electron.mdx) | Electron + `electron-updater` (generic provider) | `electron-builder` (`*.yml`) | SDK `checkForUpdates` as an edge-first gate, then the feed directory is derived from `packageUrls` and handed to `electron-updater`. |
+| [Electron](./electron.mdx) | Electron + `electron-updater` (generic provider) | `electron-builder` (`*.yml`) | [`@faynosync/electron`](../sdk/electron.mdx), built on the SDK, runs the edge-first check, shows the dialogs and hands the feed directory to `electron-updater`. |
 | [Squirrel](./squirrel.mdx) | Electron native `autoUpdater` (Squirrel.Mac / Squirrel.Windows) | `squirrel_darwin` / `squirrel_windows` | SDK `resolveNativeFeed` resolves the feed edge-first (API fallback), then `setFeedURL`. |
 | [Tauri](./tauri.mdx) | Tauri + `@tauri-apps/plugin-updater` | `tauri` | SDK `checkForUpdates` as an edge-first gate; the native plugin does the signature-verified install. |
 | [Velopack](./velopack.mdx) | Velopack (Python, stock client) | `velopack` | **No SDK** — the stock Velopack `UpdateManager` reads faynoSync's native feed directly. |
@@ -38,6 +38,7 @@ The three SDK apps read the same configuration (owner, app name, channel, `BASE_
 
 ## Related reading
 
+- [Electron SDK](../sdk/electron.mdx): dialogs, download and installation for Electron apps.
 - [JavaScript SDK](../sdk/js/sdk.mdx) — `checkForUpdates`, `resolveNativeFeed`, `reportEvent`, and edge fallback behavior.
 - [Updaters Support](../updaters/index.mdx) — how each updater type shapes the server response.
 - [Edge delivery](../edge.mdx) — how faynoSync publishes cached JSON/feeds for CDN delivery.

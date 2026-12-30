@@ -31,5 +31,6 @@ Calling `/checkVersion` directly still works, but you do not get the same edge-f
 |-----|--------|---------------|
 | Go | Available | [Go SDK](./go/sdk) |
 | JavaScript / TypeScript | Available | [JavaScript SDK](./js/sdk) |
+| Electron | Available | [`@faynosync/electron`](./electron) |
 
-Choose the SDK that matches your runtime. All SDKs share the same goals: typed update checks, optional edge acceleration, and room to evolve client behavior without breaking the core faynoSync API.
+Choose the SDK that matches your runtime. The Go and JavaScript SDKs check for updates and leave the installation to you. `@faynosync/electron` is built on the JavaScript SDK and also shows the update dialogs, downloads and installs the release. All SDKs share the same goals: typed update checks, optional edge acceleration, and room to evolve client behavior without breaking the core faynoSync API.

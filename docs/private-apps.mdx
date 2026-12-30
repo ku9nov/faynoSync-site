@@ -29,7 +29,7 @@ A token belongs to one app and one channel. A client that switches channels need
 | `manual` | yes | Your code sends `X-Download-Token`; the [Go](./sdk/go/sdk) and [JavaScript](./sdk/js/sdk) SDKs take a download token option |
 | `tauri` | yes | `updater_builder().header("X-Download-Token", token)` |
 | `squirrel_darwin` | yes | `autoUpdater.setFeedURL({ url, headers })` |
-| `electron-builder` | yes | `autoUpdater.requestHeaders`, or `downloadToken` in `@faynosync/electron` 0.5.0 or later |
+| `electron-builder` | yes | `autoUpdater.requestHeaders`, or `downloadToken` in [`@faynosync/electron`](./sdk/electron#private-apps) 0.6.0 or later |
 | `velopack` | yes | Headers on `HttpSource` (Velopack 1.2.161 or later), or a custom downloader in C# |
 | `sparkle` | yes | `SPUUpdater.httpHeaders` |
 | `squirrel_windows` | no | Squirrel.Windows cannot send custom headers |
@@ -69,7 +69,7 @@ autoUpdater.requestHeaders = { 'X-Download-Token': downloadToken };
 autoUpdater.setFeedURL({ provider: 'generic', url: feedURL, useMultipleRangeRequest: false });
 ```
 
-electron-updater asks for many byte ranges in one request unless the URL is on `s3.amazonaws.com`. A private link points at the API, so after the redirect such a request reaches the storage host, which does not support multiple ranges and returns the whole file, and the differential download falls back to a full one. With `useMultipleRangeRequest: false` each range is requested on its own and differential updates work. [`@faynosync/electron`](https://www.npmjs.com/package/@faynosync/electron) 0.5.0 and later sets both when you pass `downloadToken`.
+electron-updater asks for many byte ranges in one request unless the URL is on `s3.amazonaws.com`. A private link points at the API, so after the redirect such a request reaches the storage host, which does not support multiple ranges and returns the whole file, and the differential download falls back to a full one. With `useMultipleRangeRequest: false` each range is requested on its own and differential updates work. [`@faynosync/electron`](./sdk/electron#private-apps) sets both when you pass `downloadToken`, and takes a token per channel.
 
 ### Velopack
 

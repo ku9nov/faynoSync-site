@@ -1,27 +1,20 @@
 ---
 title: Electron Auto-Update Example
 sidebar_label: Electron
-description: Working Electron auto-update example with faynoSync and electron-updater (generic provider). Self-hosted update server, edge-first update check with the JavaScript SDK, background download, changelog and critical updates.
+description: Working Electron auto-update example with faynoSync, @faynosync/electron and electron-updater. Self-hosted update server, native update dialogs, a custom update modal, beta channel, changelog and critical updates.
 sidebar_position: 2
 ---
 
 # Electron Example (electron-updater)
 
-An Electron desktop app that checks for updates with the faynoSync [JavaScript SDK](../sdk/js/sdk) and downloads/installs them through [`electron-updater`](https://www.electron.build/auto-update) using its **generic provider**. This maps to the [`electron-builder`](../updaters) updater type, which produces `*.yml` feed metadata.
+An Electron desktop app that updates itself from a faynoSync server. It uses [`@faynosync/electron`](../sdk/electron), which checks for updates with the faynoSync [JavaScript SDK](../sdk/js/sdk) and downloads and installs them through [`electron-updater`](https://www.electron.build/docs/features/auto-update). This maps to the [`electron-builder`](../updaters/electron-builder) updater type, which produces `*.yml` feed metadata.
 
 **Repository:** [github.com/ku9nov/faynoSync-electron-example](https://github.com/ku9nov/faynoSync-electron-example)
 
-Use it as a reference for adding auto updates to an Electron app with a self-hosted update server: the update check, the native download and install, and the parts `electron-updater` does not cover on its own (changelogs, critical updates, required intermediate versions, telemetry).
+The app shows both ways to talk to the user:
 
-## Why the SDK runs before electron-updater
-
-`electron-updater` is good at downloading, verifying and installing an update, but it polls its feed on every check and only knows what the `latest*.yml` file says. faynoSync puts the [JavaScript SDK](../sdk/js/sdk) in front of it:
-
-- On the common **no-update** path the SDK answers from the [edge cache](../edge) when `edgeURL` is set, so neither the API nor `electron-updater` is involved.
-- The server decides what to offer: [staged rollouts](../rollout), [required intermediate builds](../intermediate_build) and per-channel releases are resolved before the native updater starts.
-- The SDK response carries the changelog and the `critical` flag, which the `*.yml` feed does not.
-
-See [Examples overview](./) for how this pattern applies to the Squirrel and Tauri examples too.
+- the app menu, the startup check and the focus check use the native dialogs of the module;
+- the "Check for Updates" button in the window opens the app's own modal, built with the `dialogs` hooks.
 
 ## Running the example
 
@@ -35,19 +28,12 @@ cp .env.example .env
 npm start
 ```
 
-`.env.example` contains:
+`npm start` runs the app from source. Update checks and dialogs work there, because the example turns on `allowDevChecks`. A download needs a packaged app, or a [`dev-app-update.yml`](../sdk/electron#try-it-before-you-package) next to `package.json`; without it the app reports that the update could not be downloaded.
 
-```env
-APP_NAME=faynoSync-electron-example
-VERSION=0.0.1
-CHANNEL=nightly
-OWNER=admin
-BASE_URL=http://localhost:9000
-EDGE_URL=
-DOWNLOAD_TOKEN=
-REPORT_KEY=
-REPORT_INTERVAL_MS=60000
-AUTO_DOWNLOAD=true
+To go straight to the custom modal, skip the startup check:
+
+```bash
+VERSION=0.0.1 CHECK_ON_STARTUP=false npm start
 ```
 
 ### Configuration
@@ -59,128 +45,111 @@ AUTO_DOWNLOAD=true
 | App name | `APP_NAME` | `package.json` `name` |
 | Current version | `VERSION` | `package.json` `version` |
 | Channel | `CHANNEL` | `nightly` |
+| Beta channel | `BETA_CHANNEL` | empty; set it to get the "Receive Beta Updates" checkbox in the menu |
 | Owner | `OWNER` | `admin` |
 | API URL | `BASE_URL` | `http://localhost:9000` |
 | Edge URL | `EDGE_URL` | empty (edge disabled) |
-| Download token | `DOWNLOAD_TOKEN` | empty; set it for a `strict` [private app](../private-apps) |
+| Download token | `DOWNLOAD_TOKEN` | empty; set it for a `strict` [private app](../private-apps). The example takes one token, so leave `BETA_CHANNEL` empty in that case |
+| Background download | `AUTO_DOWNLOAD` | `true`; `false` asks before the download |
 | Report key | `REPORT_KEY` | empty (reports disabled) |
-| Background download | `AUTO_DOWNLOAD` | `true` |
+| Report interval | `REPORT_INTERVAL_MS` | `60000`, environment only |
+| Startup check | `CHECK_ON_STARTUP` | `true`, environment only |
 
-A packaged app does not ship `.env`. `electron-builder.config.js` copies these variables into `package.json` under `faynosync` via `extraMetadata` at build time, so set them in the build environment.
+A packaged app does not ship `.env`. `electron-builder.config.js` copies the variables, except the two marked "environment only", into `package.json` under `faynosync` via `extraMetadata` at build time, so set them in the build environment.
 
-## Integration pattern
+## Files that matter
 
-1. The SDK's `checkForUpdates` runs first as an **edge-first gate** — it decides whether an update exists (and sends telemetry) before anything native starts.
-2. If an update exists, the app derives the `electron-updater` **feed directory** from the SDK response and hands it to `autoUpdater.setFeedURL`.
-3. `electron-updater` reads `latest*.yml` from that directory and downloads/installs.
+| File | What it does |
+|---|---|
+| [`src/main/main.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/main.js) | Creates the updater, the app menu and the window, chooses the UI for each check |
+| [`src/main/updateModal.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/updateModal.js) | Main process side of the custom modal: the `dialogs` hooks, sent to the window over IPC |
+| [`src/renderer/updateModal.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/renderer/updateModal.js) | The modal itself: texts, changelog, progress bar, buttons |
+| [`src/main/reports.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/reports.js) | Sends demo failure reports with `updater.report()` |
+| [`electron-builder.config.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/electron-builder.config.js) | Build targets, signing, and the baked configuration |
 
-## Creating the client
+## The update code
 
-```js
-import { Client, systemPlatform, systemArch } from '@faynosync/sdk-js';
+The updater is created once, with the values from `config.js`:
 
-let client;
-function getClient() {
-  if (!client) {
-    client = new Client({ baseURL, edgeURL: edgeURL || undefined });
-  }
-  return client;
-}
-```
-
-`edgeURL` is optional — when set, `checkForUpdates` tries the CDN first and falls back to the API automatically.
-
-## The edge-first update check
-
-```js
-const resp = await getClient().checkForUpdates({
+```js title="src/main/main.js (shortened)"
+const updater = initFaynoSync({
+  baseURL,
+  edgeURL: edgeURL || undefined,
+  downloadToken: downloadToken || undefined,
   owner,
   appName: app_name,
   version,
-  channel,
-  platform: systemPlatform(),
-  arch: systemArch(),
-  deviceId,
+  channels: { stable: channel, beta: betaChannel || undefined },
+  autoDownload,
+  checkOnStartup,
+  allowDevChecks: !app.isPackaged,
+  getWindow: () => mainWindow,
 });
 
-if (resp.updateAvailable) {
-  // start the background download (see below)
-} else {
-  // already up to date
-}
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(updater.menuTemplate()));
+  createWindow();
+});
 ```
 
-`systemPlatform()` / `systemArch()` return the Node.js runtime values (`process.platform` / `process.arch`); pass whatever your faynoSync platform/arch config expects.
+`menuTemplate()` returns a complete app menu with "Check for Updates…" and, when a beta channel is set, "Receive Beta Updates". With only this code the app has working updates with native dialogs.
 
-The example checks once when the window has loaded and again whenever the user clicks "Check for updates".
+### Two UIs in one app
 
-## Deriving the electron-updater feed directory
+Most apps need one UI. The example shows two, so it switches them per check. The module reads `dialogs`, `autoDownload` and `showProgressBar` every time it needs them, so they can be getters:
 
-`electron-updater`'s generic provider needs the **directory** that contains the `latest*.yml` metadata, not a single file. faynoSync returns that metadata file as a `yml` entry in `packageUrls`, so the app strips the filename to get the directory:
+```js title="src/main/main.js (shortened)"
+let startedFromButton = false;
+let useModal = false;
 
-```js
-function feedDirFromPackageUrls(packageUrls) {
-  const yml = (packageUrls || []).find((p) => p.package === 'yml');
-  if (!yml || !yml.url) return null;
-  return yml.url.substring(0, yml.url.lastIndexOf('/'));
-}
+const updater = initFaynoSync({
+  // ...
+  get autoDownload() {
+    return useModal ? false : autoDownload;
+  },
+  get showProgressBar() {
+    return !useModal;
+  },
+  get dialogs() {
+    return useModal ? updateModal.dialogs : undefined;
+  },
+});
+
+updater.on('checking', () => {
+  useModal = startedFromButton;
+});
+
+ipcMain.on('check-updates', () => {
+  // 'checking' is emitted synchronously, before checkForUpdates returns its promise.
+  startedFromButton = true;
+  updater.checkForUpdates(true);
+  startedFromButton = false;
+});
 ```
 
-Then it configures `electron-updater` and starts the download:
+If your app needs only its own modal, pass `dialogs` as a plain object. The [SDK page](../sdk/electron#your-own-modal) has a minimal version of such a modal to copy.
 
-```js
-import { autoUpdater } from 'electron-updater';
+### The custom modal
 
-const feedUrl = feedDirFromPackageUrls(resp.packageUrls);
-if (feedUrl) {
-  autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl });
-  autoUpdater.checkForUpdates();
-}
-```
+`src/main/updateModal.js` replaces all six dialogs. Each hook sends a view name with its data to the window and waits for the answer:
 
-:::note Why derive the directory instead of using `updateUrl`
-The SDK's `checkForUpdates` returns direct artifact URLs (`updateUrl`, `packageUrls`) for the *manual* flow. `electron-updater` doesn't consume those directly — it wants the folder holding `latest.yml` / `latest-mac.yml`. The `yml` package URL points at that metadata file, so its parent directory is the feed URL. This keeps a single faynoSync response usable by both a manual "pick a package" UI and the automatic `electron-updater` flow.
-:::
-
-Because electron-builder uploads are stored per version (`electron-builder/<app>-<owner>/<version>/<channel>/<platform>/<arch>/`), the derived directory always belongs to the version faynoSync chose. If the server offers a required intermediate build instead of the latest release, `electron-updater` downloads that intermediate.
-
-:::info Keep the faynoSync display fields
-The `electron-updater` `*.yml` feed only describes the artifact — it does **not** carry faynoSync's `changelog`, `critical`, or `isIntermediateRequired` flags. That's why the app pulls only the `yml` **URL** out of `packageUrls` to locate the feed directory, but keeps reading those display fields from the SDK's `checkForUpdates` response. If you pointed `electron-updater` at the feed directly and dropped the SDK call, you'd lose the changelog, the critical-update styling, and the intermediate-update signal in the UI.
-
-```js
-const meta = {
-  changelog: resp.changelog,
-  critical: resp.critical,
-  isIntermediateRequired: resp.isIntermediateRequired,
-  source: resp.source,
+```js title="src/main/updateModal.js (shortened)"
+const dialogs = {
+  confirmDownload: async (info) => {
+    const accepted = await ask('download', info);
+    if (accepted) start(info); // switches the modal to the progress view
+    return accepted;
+  },
+  confirmInstall: (context) => ask('install', context),
+  confirmManualDownload: (info) => ask('manual', info),
+  // upToDate, busy and error work the same way
 };
 ```
-:::
 
-## Download and install
+Two details to keep when you copy it:
 
-`src/main/autoUpdate.js` sets two `electron-updater` options:
-
-```js
-autoUpdater.autoDownload = autoDownload;
-autoUpdater.autoInstallOnAppQuit = true;
-```
-
-- With `AUTO_DOWNLOAD=true` the update downloads silently in the background and the window shows the changelog and progress.
-- With `AUTO_DOWNLOAD=false` the app asks "Download / Later" on `update-available` and calls `autoUpdater.downloadUpdate()` only on confirmation.
-
-The rest of the lifecycle is forwarded to the renderer over IPC:
-
-| `electron-updater` event | What the app does |
-|---|---|
-| `download-progress` | Sends percent, bytes and speed to the update modal. |
-| `update-downloaded` | Shows the restart button; clicking it calls `autoUpdater.quitAndInstall()`. |
-| `update-not-available` | Shows an error: the feed has no newer version than the running app. |
-| `error` | Shows the error and offers a manual download list built from `packageUrls`. |
-
-If the user does not restart, `autoInstallOnAppQuit` installs the downloaded update on the next quit.
-
-`electron-updater` only runs in a packaged app; in dev mode the example falls back to a manual download list built from `packageUrls`. See [`src/main/updater.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/updater.js) and [`src/main/autoUpdate.js`](https://github.com/ku9nov/faynoSync-electron-example/blob/main/src/main/autoUpdate.js) for the full flow.
+- `ask` resolves to `false` when the window is closed or reloaded. The updater waits for the answer, so a promise that never settles would stop background checks.
+- The changelog is set with `textContent`. The window has `nodeIntegration`, so a changelog inserted as HTML could run code.
 
 ## Publishing a release
 
@@ -210,24 +179,26 @@ faynosync upload \
   --changelog "Fixed the settings dialog"
 ```
 
-The platform and arch names must match what the app sends: the example sends Node.js values (`darwin`, `win32`, `linux` / `x64`, `arm64`), so create those [platforms](../api/platforms/create) and [architectures](../api/archs/create) or map the values in the app. The [electron-builder updater page](../updaters/electron-builder) lists the files to upload per OS.
+The platform and arch names must match what the app sends: Node.js values (`darwin`, `win32`, `linux` / `x64`, `arm64`). Create those [platforms](../api/platforms/create) and [architectures](../api/archs/create), or map the architecture with the `archOverrides` option. The [electron-builder updater page](../updaters/electron-builder) lists the files to upload per OS.
 
 Add `--critical` to mark the release critical, `--intermediate` to make it a [required intermediate build](../intermediate_build), or upload with a rollout percentage for a [staged rollout](../rollout).
 
 ## Telemetry and reports
 
-The example creates a random device ID on first start and stores it in the app's `userData` folder, so it stays the same across restarts. It passes it as `deviceId` on every check. That ID drives:
+`@faynosync/electron` creates a random device ID on the first start and stores it in the app's `userData` folder, so it stays the same across restarts. It is sent with every check and drives:
 
 - [Telemetry](../telemetry): version, platform and active-device statistics on the dashboard. On edge hits the SDK reports through [`/telemetry/beacon`](../api/info/telemetry_beacon), since the API is never called.
 - [Staged rollouts](../rollout): the device's rollout bucket is computed from the same ID.
 
-When `REPORT_KEY` is set, the example also sends randomly generated failure reports with the SDK's `reportEvent` every `REPORT_INTERVAL_MS`, to demonstrate [rollout health reports](https://faynosync.com/blog/rollout-health-reports). In a real app, send a report only when an update or install actually fails.
+When `REPORT_KEY` is set, the example also sends randomly generated failure reports with `updater.report()` every `REPORT_INTERVAL_MS`, to demonstrate [rollout health reports](https://faynosync.com/blog/rollout-health-reports). In a real app, send a report only when an update or install actually fails.
 
 ## Troubleshooting
 
-**"No matching update found in feed metadata."** faynoSync reported an update, but the version in `latest*.yml` is not newer than the running app. The SDK check uses `VERSION` (or the baked `faynosync.version`), while `electron-updater` compares against `app.getVersion()` from `package.json`. Keep both the same.
+**"You're up to date!" although faynoSync has a newer release.** The check sends `VERSION` (or the baked `faynosync.version`), while `electron-updater` compares the version in `latest*.yml` with `app.getVersion()` from `package.json`. Keep both the same. If they are, check the channel, platform and architecture of the release.
 
-**No background download, only the manual list.** Either the app is not packaged (dev mode), or the release has no `yml` entry in `packageUrls`. Upload the `latest*.yml` file with `--updater electron-builder`.
+**The dialog says the update has to be installed manually.** The release has no `yml` entry in `packageUrls`. Upload the `latest*.yml` file with `--updater electron-builder`.
+
+**The download fails with `ENOENT ... dev-app-update.yml`.** The app runs from source. Use a packaged build, or add the file as described on the [SDK page](../sdk/electron#try-it-before-you-package).
 
 **The update installs on Windows/Linux but not on macOS.** macOS updates are installed from the `.zip`, not the `.dmg`, and require a signed app. Check that the `.zip` was uploaded and see the code signing section of the [Electron auto update tutorial](https://faynosync.com/blog/electron-auto-update).
 
@@ -235,10 +206,10 @@ When `REPORT_KEY` is set, the example also sends randomly generated failure repo
 
 ## Related reading
 
-- [JavaScript SDK](../sdk/js/sdk) — `checkForUpdates`, `packageUrls`, and edge fallback.
-- [Squirrel Example](./squirrel) — native Electron `autoUpdater` with `resolveNativeFeed` instead of the generic provider.
-- [Updaters Support](../updaters) — the `electron-builder` updater and its `*.yml` output.
-- [Required Intermediate Build](../intermediate_build) — forcing clients through a specific version.
-- [Telemetry System](../telemetry) — what the device ID reports and how to read it.
-- [How to Setup Auto Update for Electron App](https://faynosync.com/blog/electron-auto-update) — step-by-step tutorial for this setup.
-- [Scaling Update Checks with Edge + S3 Response Cache](https://faynosync.com/blog/edge-s3-cache) — why the SDK checks the edge first.
+- [Electron auto-update with `@faynosync/electron`](../sdk/electron): quick start, UI options and what the module handles for you.
+- [electron-builder updater](../updaters/electron-builder): how to connect `electron-updater` without the module.
+- [Squirrel Example](./squirrel): native Electron `autoUpdater` with `resolveNativeFeed` instead of the generic provider.
+- [Required Intermediate Build](../intermediate_build): forcing clients through a specific version.
+- [Telemetry System](../telemetry): what the device ID reports and how to read it.
+- [How to Setup Auto Update for Electron App](https://faynosync.com/blog/electron-auto-update): step-by-step tutorial for this setup.
+- [Scaling Update Checks with Edge + S3 Response Cache](https://faynosync.com/blog/edge-s3-cache): why the SDK checks the edge first.

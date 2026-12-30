@@ -40,6 +40,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'sdk/go/sdk',
         'sdk/js/sdk',
+        'sdk/electron',
       ],
     },
     {

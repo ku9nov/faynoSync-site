@@ -51,7 +51,7 @@ FaynoSync supports multiple update mechanisms to ensure compatibility with vario
 - **Sparkle**: Native macOS auto-updates — faynoSync hosts a materialized appcast, preserving every element verbatim (signatures, deltas, custom tags) with no SDK
 - **Squirrel Windows**: Native support for Windows applications using Squirrel update mechanism
 - **Squirrel macOS**: Optimized updates for macOS applications using Squirrel
-- **Electron Builder**: Full compatibility with Electron applications using electron-builder
+- **Electron Builder**: Full compatibility with Electron applications using electron-builder. [`@faynosync/electron`](./sdk/electron.mdx) adds update dialogs, download and installation with one call
 - **Tauri**: Full compatibility with Tauri applications
 
 See [Updaters Support](./updaters/index.mdx) for details on each mechanism.

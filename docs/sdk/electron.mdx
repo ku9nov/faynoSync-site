@@ -1,0 +1,320 @@
+---
+title: Electron Auto-Update SDK
+sidebar_label: Electron SDK
+description: Add auto-update to an Electron app with @faynosync/electron and a self-hosted faynoSync server. Native dialogs, your own modal, beta channel, critical updates and private apps on top of electron-updater.
+sidebar_position: 4
+---
+
+# Electron auto-update SDK
+
+`@faynosync/electron` adds auto-update to an Electron app packaged with electron-builder. It asks faynoSync whether an update exists, talks to the user, and gives the release to [`electron-updater`](https://www.electron.build/docs/features/auto-update), which downloads and installs it.
+
+It is built on the [JavaScript SDK](./js/sdk). Use the JavaScript SDK directly when your app is not Electron, or does not use electron-builder.
+
+- Package: [npmjs.com/package/@faynosync/electron](https://www.npmjs.com/package/@faynosync/electron)
+- Source and the full option list: [github.com/ku9nov/faynosync-electron](https://github.com/ku9nov/faynosync-electron)
+- Runnable app: [Electron example](../examples/electron)
+
+## Quick start
+
+```bash
+npm install @faynosync/electron electron-updater
+```
+
+`electron` (23 or later) and `electron-updater` (6 or later) are peer dependencies.
+
+```js title="main.js"
+const { app, BrowserWindow, Menu } = require('electron');
+const { initFaynoSync } = require('@faynosync/electron');
+
+let mainWindow = null;
+
+const updater = initFaynoSync({
+  baseURL: 'https://faynosync.example.com',
+  edgeURL: 'https://cdn.example.com', // optional
+  owner: 'admin',
+  appName: 'my-app',
+  channels: { stable: 'stable' },
+  getWindow: () => mainWindow,
+});
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(updater.menuTemplate()));
+  mainWindow = new BrowserWindow({ width: 800, height: 600 });
+  mainWindow.loadFile('index.html');
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+});
+```
+
+This is the whole integration. The packaged app now:
+
+- checks for updates on startup and when the main window gets focus, at most once in 30 minutes;
+- has "Check for Updates…" in its menu: in the app menu on macOS, in Help on Windows and Linux;
+- asks before it downloads, and shows the changelog of the release in that dialog;
+- shows the download progress, then offers a restart. After "Later" the update installs when the user quits.
+
+<div style={{display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', margin: '1.5rem 0'}}>
+  <img src="/img/electron/native-update-dialog.webp" alt="Native Electron update dialog on macOS: My App 1.3.0 is available, with the changelog and the Later and Download buttons" width="620" height="560" loading="lazy" style={{flex: '1 1 260px', minWidth: 0, maxWidth: '310px', height: 'auto', border: '1px solid rgba(128, 128, 128, 0.35)', borderRadius: '10px'}} />
+  <img src="/img/electron/download-progress.webp" alt="Progress window of an Electron update download at 46 percent" width="1000" height="340" loading="lazy" style={{flex: '1 1 240px', minWidth: 0, maxWidth: '320px', height: 'auto', border: '1px solid rgba(128, 128, 128, 0.35)', borderRadius: '10px'}} />
+</div>
+
+## What you would write yourself
+
+electron-updater downloads, verifies and installs a file. The rest is up to the app, and this is the part the module takes over:
+
+| | electron-updater alone | With the SDK |
+|---|---|---|
+| Get the release for this device | Call [`/checkVersion`](../api/info/latest), find the `yml` link, cut the file name off, call `setFeedURL` | Done on every check |
+| No update, the usual answer | electron-updater reads the feed on every check | With `edgeURL` the [edge cache](../edge) answers and electron-updater does not start |
+| Dialogs, progress window, menu items | You write them | Included, and each dialog can be replaced |
+| Changelog and `critical` flag | They are in the faynoSync response, not in the yml, so you carry them to your UI | In the dialogs and in the events |
+| Download fails | You get an `error` event | After a network error the user can download the installer in the browser. After a failed checksum or signature check that offer is not made |
+
+Some cases show up only after the release:
+
+| Case | What happens with electron-updater alone | With the SDK |
+|---|---|---|
+| macOS rejects an update after "Restart Now", and a later update gets "Later" | The listener of the first restart is still there, so the app restarts by itself (reproduced with electron-updater 6.8) | The listener is removed, the app keeps running |
+| Windows installer built with `oneClick: false` | `quitAndInstall()` opens the whole setup wizard on every update | Installs silently and starts the app again |
+| The user leaves the beta channel during a download | The beta build is still downloaded and installs on quit | The download is cancelled and the build is not installed |
+| [Private app](../private-apps) with a download token | You set the token in `requestHeaders` and change it when the channel changes. Without `useMultipleRangeRequest: false` every differential download falls back to a full one | You pass `downloadToken`, the rest is set for you |
+
+When the [example app](../examples/electron) moved to this module, its `updater.js` and `autoUpdate.js`, 312 lines together, were replaced by one `initFaynoSync` call ([commit](https://github.com/ku9nov/faynoSync-electron-example/commit/9c114fd)).
+
+## Choose the UI
+
+| You want | Set |
+|---|---|
+| Update dialogs without writing any UI | nothing, this is the default |
+| The same, but downloaded in the background: the user is asked only about the restart | `autoDownload: true` |
+| Your own design or texts for some of the dialogs | `dialogs` |
+| Full control over every step | `ui: 'none'` and events |
+
+### Your own modal
+
+`dialogs` replaces the dialogs you pass. The other dialogs, the progress window and the update logic stay as they are. This example replaces the download and restart questions with a modal in the app's window:
+
+<img src="/img/electron/custom-update-modal.webp" alt="Custom Electron update modal with the title What's new in 1.3.0, the changelog and the Download and Later buttons" width="970" height="510" loading="lazy" style={{display: 'block', width: '100%', maxWidth: '485px', height: 'auto', border: '1px solid rgba(128, 128, 128, 0.35)', borderRadius: '10px', margin: '1.5rem 0'}} />
+
+```js title="main.js"
+const path = require('node:path');
+const { app, BrowserWindow, ipcMain } = require('electron');
+const { initFaynoSync } = require('@faynosync/electron');
+
+let mainWindow = null;
+
+const ask = (view, data) =>
+  new Promise((resolve) => {
+    if (!mainWindow) return resolve(false);
+    const win = mainWindow;
+    const { webContents } = win;
+    // A closed or reloaded window cannot answer, so it counts as "Later".
+    const settle = (_event, answer) => {
+      ipcMain.removeListener('update:answer', settle);
+      win.removeListener('closed', settle);
+      webContents.removeListener('did-start-loading', settle);
+      resolve(answer === true);
+    };
+    ipcMain.on('update:answer', settle);
+    win.on('closed', settle);
+    webContents.on('did-start-loading', settle);
+    webContents.send('update:ask', view, data);
+  });
+
+const updater = initFaynoSync({
+  baseURL: 'https://faynosync.example.com',
+  owner: 'admin',
+  appName: 'my-app',
+  getWindow: () => mainWindow,
+  checkOnStartup: false,
+  dialogs: {
+    confirmDownload: (info) => ask('download', info),
+    confirmInstall: (context) => ask('install', context),
+  },
+});
+
+app.whenReady().then(() => {
+  mainWindow = new BrowserWindow({
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  mainWindow.loadFile('index.html');
+  mainWindow.webContents.once('did-finish-load', () => updater.checkForUpdates());
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+});
+```
+
+```js title="preload.js"
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('updates', {
+  onAsk: (listener) => ipcRenderer.on('update:ask', (_event, view, data) => listener(view, data)),
+  answer: (accepted) => ipcRenderer.send('update:answer', accepted),
+});
+```
+
+```html title="index.html"
+<dialog id="update">
+  <form method="dialog">
+    <h2 id="title"></h2>
+    <p id="text" style="white-space: pre-line"></p>
+    <button id="accept" value="accept"></button>
+    <button>Later</button>
+  </form>
+</dialog>
+<script src="renderer.js"></script>
+```
+
+```js title="renderer.js"
+const modal = document.getElementById('update');
+
+const VIEWS = {
+  download: ({ version, changelog }) => [`What's new in ${version}`, changelog, 'Download'],
+  install: ({ version }) => [`Version ${version} is ready`, 'Restart to finish the update.', 'Restart now'],
+};
+
+window.updates.onAsk((view, data) => {
+  const [title, text, accept] = VIEWS[view](data);
+  document.getElementById('title').textContent = title;
+  document.getElementById('text').textContent = text;
+  document.getElementById('accept').textContent = accept;
+  modal.returnValue = '';
+  if (!modal.open) modal.showModal();
+});
+
+// Esc and "Later" close the modal without "accept".
+modal.addEventListener('close', () => window.updates.answer(modal.returnValue === 'accept'));
+```
+
+The updater waits for the answer and skips background checks until it comes, so the promise has to settle in every case. The other hooks are `confirmManualDownload`, `upToDate`, `busy` and `error`, see [Custom dialogs](https://github.com/ku9nov/faynosync-electron#custom-dialogs) in the README. The example app replaces all six.
+
+### Fully custom UI
+
+With `ui: 'none'` the module shows nothing. It emits events, and your buttons call its methods:
+
+```js
+const updater = initFaynoSync({ ...options, ui: 'none', checkOnStartup: false });
+
+updater.on('update-available', ({ version, changelog, critical, downloadable, manualDownloadUrl }) => {
+  // downloadable is false when the release has no electron-builder feed: offer manualDownloadUrl instead.
+});
+updater.on('download-progress', ({ percent }) => {});
+updater.on('update-downloaded', ({ version }) => {});
+updater.on('update-not-available', ({ manual }) => {});
+updater.on('update-error', ({ error, phase }) => {}); // 'check', 'download' or 'install'
+
+updater.checkForUpdates(true); // "Check for updates" button
+updater.downloadUpdate(); //      "Download"
+updater.dismissUpdate(); //       "Later"
+updater.quitAndInstall(); //      "Restart now"
+```
+
+Critical updates start downloading right after `update-available`, without `downloadUpdate()`.
+
+## Beta channel
+
+Name a second faynoSync [channel](../api/channels/create) and the menu gets a "Receive Beta Updates" checkbox:
+
+```js
+channels: { stable: 'stable', beta: 'nightly' },
+```
+
+The choice is saved in the app's `userData` folder. Switching drops the update of the previous channel, cancels its download and checks again. The one exception is macOS: an update that was already handed to Squirrel.Mac still installs.
+
+For a switch in your own settings screen, use `updater.isBetaChannel()` and `updater.setBetaChannel(true)`.
+
+## Critical, staged and intermediate releases
+
+These are set when you [upload](../cli) or edit a release. The app needs no code for them:
+
+- A release marked `critical` downloads without asking, with a red progress window and a warning in the restart dialog.
+- A [staged rollout](../rollout) is decided by the device ID, which the module creates on the first run and keeps in `userData`.
+- With a [required intermediate build](../intermediate_build) faynoSync returns the intermediate version first, and the module installs that one.
+
+The same device ID goes to [telemetry](../telemetry) and to `updater.report()`, which sends a [failure report](../api/reports/ingest).
+
+## Private apps
+
+For a [private app](../private-apps) in `strict` mode pass its download token:
+
+```js
+downloadToken: 'fnd_...',
+```
+
+A token belongs to one app and one channel. If the app has a beta channel, pass a token for each:
+
+```js
+channels: { stable: 'stable', beta: 'nightly' },
+downloadToken: { stable: 'fnd_...', beta: 'fnd_...' },
+```
+
+After the user switches the channel, the next check and download use the token of the new one. Without `beta` no token is sent on the beta channel, and in a `strict` app that check fails.
+
+The token is sent as `X-Download-Token` with the check, the feed, the installer and the blockmaps. A download redirects to a signed storage URL, and the header goes there too, see [where the token travels](../private-apps#where-the-token-travels). A browser sends no token, so in a `strict` app the manual download link opens a `404`, see [download links in a browser](../private-apps#download-links-in-a-browser).
+
+Environment variables of your build machine do not exist on the user's computer, so put the value into the build, as the [example](../examples/electron#configuration) does. Every installed copy then contains the token: treat it as shared by everyone who has the app.
+
+## Publish a release
+
+electron-builder writes `latest.yml`, `latest-mac.yml` and `latest-linux.yml` only when it knows where the app is published: from `publish` in the config, or from a GitHub repository it finds in the project. Set `publish` to get the files in every environment. The URL is not used, faynoSync provides the feed at runtime:
+
+```js title="electron-builder.config.js"
+publish: { provider: 'generic', url: 'https://localhost' },
+mac: { target: ['dmg', 'zip'] },
+```
+
+macOS updates install from the `zip`, so keep that target next to `dmg`, and sign the app.
+
+Upload all files of one platform and architecture in one call with the [CLI](../cli):
+
+```bash
+faynosync upload --app my-app --version 1.3.0 --channel stable \
+  --platform darwin --arch arm64 --updater electron-builder --publish \
+  --file dist/latest-mac.yml \
+  --file dist/my-app-1.3.0-arm64-mac.zip \
+  --file dist/my-app-1.3.0-arm64-mac.zip.blockmap \
+  --file dist/my-app-1.3.0-arm64.dmg \
+  --changelog "Export to PDF"
+```
+
+The module reports Node.js names: `darwin`, `win32`, `linux` and `x64`, `arm64`. Create the [platforms](../api/platforms/create) and [architectures](../api/archs/create) with these names. For a universal macOS build set `archOverrides: { darwin: 'universal' }`.
+
+## Try it before you package
+
+`electron .` does not check for updates. Turn the checks on for development:
+
+```js
+allowDevChecks: !app.isPackaged,
+```
+
+The check, the dialogs and the events then work against a real faynoSync server, and `http://localhost` links are accepted. To download as well, add `dev-app-update.yml` next to `package.json`:
+
+```yaml title="dev-app-update.yml"
+provider: generic
+url: https://localhost
+updaterCacheDirName: my-app-updater
+```
+
+Installing needs a packaged app, and a signed one on macOS.
+
+## Troubleshooting
+
+**"Updates are only available in the installed application."** The app runs from source. Set `allowDevChecks` as shown above.
+
+**The download fails with `ENOENT ... dev-app-update.yml`.** Same case: the file is needed for downloads in development.
+
+**The dialog says that the update has to be installed manually.** The release has no `yml` file. Upload it with `--updater electron-builder`.
+
+**"You're up to date!" although a newer release is published.** Check the channel, platform and architecture of the release. If you pass `version`, it has to equal the version in `package.json`: faynoSync compares the first one, electron-updater the second one.
+
+**The packaged app fails with `ERR_MODULE_NOT_FOUND`.** With electron-vite and `files: ['out/**']` the package has no `node_modules`, so the module has to be bundled. See [Bundled main process](https://github.com/ku9nov/faynosync-electron#bundled-main-process).
+
+## Related reading
+
+- [Electron example](../examples/electron): an app that uses both the native dialogs and its own modal.
+- [electron-builder updater](../updaters/electron-builder): what faynoSync stores and how to connect electron-updater without this module.
+- [How to Setup Auto Update for Electron App](https://faynosync.com/blog/electron-auto-update): a tutorial with code signing.
+- [JavaScript SDK](./js/sdk): the client this module is built on.
